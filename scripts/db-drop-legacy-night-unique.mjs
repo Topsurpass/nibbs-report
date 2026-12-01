@@ -15,7 +15,7 @@
 // missing, so the table is never left without a uniqueness guard.
 
 import { readFileSync } from "node:fs";
-import { neon } from "@neondatabase/serverless";
+import { connect } from "./lib/db.mjs";
 
 for (const line of (() => {
 	try {
@@ -33,7 +33,7 @@ if (!url) {
 	console.error("DATABASE_URL is not set. Add it to .env.local or export it, then re-run.");
 	process.exit(1);
 }
-const sql = neon(url);
+const sql = connect(url);
 
 const replacement = await sql`
 	select 1 from pg_indexes
@@ -55,3 +55,4 @@ if (left.length > 0) {
 	process.exit(1);
 }
 console.log("✓ Legacy (user_id, night_date) constraint dropped. A night and an afternoon can now share a date.");
+await sql.end();

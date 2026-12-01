@@ -14,12 +14,14 @@ export async function GET() {
 	const raw = process.env.DATABASE_URL?.trim();
 
 	let dbHost: string | null = null;
+	let dbPort: string | null = null;
 	let dbName: string | null = null;
 	let urlParseError: string | null = null;
 	if (raw) {
 		try {
 			const u = new URL(raw);
 			dbHost = u.hostname;
+			dbPort = u.port || null;
 			dbName = u.pathname.replace(/^\//, "") || null;
 		} catch (e) {
 			urlParseError = e instanceof Error ? e.message : "unparseable DATABASE_URL";
@@ -54,8 +56,9 @@ export async function GET() {
 			env: {
 				hasDatabaseUrl: Boolean(raw),
 				dbHost,
-				dbName, // should be "nibbsreport"
-				usesPooler: dbHost?.includes("-pooler") ?? null,
+				dbPort, // 6543 = Supabase transaction pooler (expected for the app)
+				dbName, // should be "postgres" on Supabase
+				usesPooler: dbHost ? dbHost.endsWith(".pooler.supabase.com") && dbPort === "6543" : null,
 				urlParseError,
 				hasGmailUser: Boolean(process.env.GMAIL_USER?.trim()),
 				hasGmailAppPassword: Boolean(process.env.GMAIL_APP_PASSWORD?.trim()),

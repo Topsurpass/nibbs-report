@@ -20,17 +20,17 @@
 
 import { readFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
-import { neon } from "@neondatabase/serverless";
+import { connect } from "./lib/db.mjs";
 import XLSX from "xlsx";
 
 for (const line of readFileSync(".env.local", "utf8").split("\n")) {
   const m = /^\s*([A-Z_]+)\s*=\s*(.*)$/.exec(line);
   if (m) process.env[m[1]] ??= m[2].replace(/^["']|["']$/g, "");
 }
-const raw = neon(process.env.DATABASE_URL);
+const raw = connect(process.env.DATABASE_URL);
 
-// Neon over HTTP occasionally stalls on a cold connection (the same blip
-// src/services/db/retry.ts absorbs for the app). Without this the eval reports a
+// A pooled connection occasionally drops or stalls on a cold connect (the same
+// blip src/services/db/retry.ts absorbs for the app). Without this the eval reports a
 // false failure that has nothing to do with the code under test.
 const sql = async (...args) => {
   let lastError;

@@ -1,9 +1,8 @@
--- NIBBS Settlement Auditor schema (Neon / Postgres).
--- Shared `neondb` instance; all tables are prefixed `nibbs_` to avoid colliding
--- with other apps on the same database. Apply with:  npm run db:push
+-- NIBBS Settlement Auditor schema (Postgres, hosted on Supabase).
+-- All tables are prefixed `nibbs_`. Apply with:  npm run db:push
 --
 -- Idempotent: every statement is `if not exists` / `on conflict do nothing`, so
--- re-running is safe. gen_random_uuid() needs pgcrypto (built in on Neon).
+-- re-running is safe. gen_random_uuid() is built into Postgres 13+.
 
 -- Analyst / admin accounts.
 create table if not exists nibbs_users (
@@ -212,3 +211,19 @@ create table if not exists nibbs_shift_dismissals (
   created_at  timestamptz not null default now(),
   primary key (user_id, shift, night_date)
 );
+
+-- Supabase exposes every table in `public` through its Data API (PostgREST),
+-- reachable with the project's public anon key. This app never uses that API;
+-- it connects as the table owner, which bypasses RLS. Enabling RLS with no
+-- policies therefore closes the public API to these tables without changing
+-- anything for the app. Idempotent. Add new tables to this list.
+alter table nibbs_users               enable row level security;
+alter table nibbs_sessions            enable row level security;
+alter table nibbs_password_resets     enable row level security;
+alter table nibbs_banks               enable row level security;
+alter table nibbs_schedule_reports    enable row level security;
+alter table nibbs_nip_bank_codes      enable row level security;
+alter table nibbs_night_attendance    enable row level security;
+alter table nibbs_push_subscriptions  enable row level security;
+alter table nibbs_push_log            enable row level security;
+alter table nibbs_shift_dismissals    enable row level security;

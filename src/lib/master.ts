@@ -2,7 +2,7 @@
 // Seeded from NIBBS_CHECKER.xlsx Sheet1 (A3:C26 — Bank code, Bank name, Collateral).
 //
 // This data is NOT carried by the uploaded HTML/TXT files, so it is maintained
-// separately. It now lives in Neon Postgres (table `nibbs_banks`, see
+// separately. It now lives in Postgres (table `nibbs_banks`, see
 // src/services/banks/repository.ts); the list below is the seed/default used to
 // initialize a fresh database and to power "Reset to defaults".
 

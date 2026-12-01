@@ -66,7 +66,7 @@ function CollateralInput({ value, onChange }: { value: number; onChange: (v: num
 /**
  * NIBBS configuration screen: the master bank list plus each bank's posted
  * collateral. This reference data is not carried by the uploaded HTML/TXT files,
- * so it is maintained here and persisted to the shared Neon database. Edits are
+ * so it is maintained here and persisted to the Postgres database. Edits are
  * staged in a draft and written on Save; an Excel upload merges rows into the
  * draft for review before saving.
  *

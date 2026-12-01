@@ -1,10 +1,12 @@
 /**
- * Retry helper for Neon DB calls.
+ * Retry helper for database calls.
  *
- * Neon is reached over HTTP `fetch`. On WSL2/local dev the first (cold)
- * connection is slow and the host's IPv6 record can stall, so a single query
- * occasionally fails with `fetch failed` / `ETIMEDOUT`. Retrying with backoff
- * lets these transient blips self-heal and hardens against Neon cold-starts.
+ * A pooled connection can drop between calls (pooler restart, idle cut,
+ * serverless instance thaw) and the first connect from a cold instance is
+ * slow, so a single query occasionally fails with ECONNRESET / ETIMEDOUT /
+ * CONNECTION_CLOSED. Retrying with backoff lets these transient blips heal.
+ * Pass a function that builds the query: postgres.js queries are lazy, so each
+ * attempt issues a fresh one.
  */
 
 interface RetryOptions {

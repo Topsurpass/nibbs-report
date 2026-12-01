@@ -60,22 +60,25 @@ export async function syncBanks(list: MasterBank[]): Promise<MasterBank[]> {
 	const banks = [...byCode.values()];
 	const codes = banks.map((b) => b.code);
 
-	const statements = [
-		// Remove anything no longer in the list (deletes all when codes is empty).
-		sql`delete from nibbs_banks where not (code = any(${codes}))`,
-		...banks.map(
-			(b) => sql`
-				insert into nibbs_banks (code, name, collateral, updated_at)
-				values (${b.code}, ${b.name}, ${b.collateral}, now())
-				on conflict (code) do update
-				set name = excluded.name,
-				    collateral = excluded.collateral,
-				    updated_at = now()
-			`,
-		),
-	];
-
-	await withRetry(() => sql.transaction(statements));
+	// Every statement runs on `tx` inside the callback; that is what makes them
+	// one transaction. A retry re-runs the whole transaction from the start.
+	await withRetry(() =>
+		sql.begin(async (tx) => {
+			// Remove anything no longer in the list (deletes all when codes is empty).
+			// The cast keeps an empty JS array typed as text[].
+			await tx`delete from nibbs_banks where not (code = any(${codes}::text[]))`;
+			for (const b of banks) {
+				await tx`
+					insert into nibbs_banks (code, name, collateral, updated_at)
+					values (${b.code}, ${b.name}, ${b.collateral}, now())
+					on conflict (code) do update
+					set name = excluded.name,
+					    collateral = excluded.collateral,
+					    updated_at = now()
+				`;
+			}
+		}),
+	);
 	return listBanks();
 }
 

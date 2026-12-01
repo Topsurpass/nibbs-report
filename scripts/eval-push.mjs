@@ -22,13 +22,13 @@ import { execFileSync } from "node:child_process";
 import { createServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { neon } from "@neondatabase/serverless";
+import { connect } from "./lib/db.mjs";
 
 for (const line of readFileSync(".env.local", "utf8").split("\n")) {
 	const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*)$/.exec(line);
 	if (m) process.env[m[1]] ??= m[2].replace(/^["']|["']$/g, "");
 }
-const raw = neon(process.env.DATABASE_URL);
+const raw = connect(process.env.DATABASE_URL);
 const sql = async (...args) => {
 	let last;
 	for (let i = 0; i < 5; i++) {

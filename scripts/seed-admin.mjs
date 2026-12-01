@@ -13,7 +13,7 @@
 
 import { readFileSync } from "node:fs";
 import { randomBytes, randomInt, scryptSync } from "node:crypto";
-import { neon } from "@neondatabase/serverless";
+import { connect } from "./lib/db.mjs";
 import nodemailer from "nodemailer";
 
 const root = new URL("..", import.meta.url);
@@ -109,12 +109,12 @@ async function emailPassword(password) {
 	}
 }
 
-const sql = neon(url);
+const sql = connect(url);
 const password = generatePassword();
 const passwordHash = hashPassword(password);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-/** Retry transient Neon cold-start / WSL2 fetch stalls with backoff. */
+/** Retry transient connection drops / cold-connect stalls with backoff. */
 async function withRetry(fn, attempts = 6) {
 	for (let attempt = 1; attempt <= attempts; attempt++) {
 		try {
@@ -172,3 +172,5 @@ try {
 	console.error("Failed to seed admin:", err instanceof Error ? err.message : err);
 	process.exit(1);
 }
+
+await sql.end();

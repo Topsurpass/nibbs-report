@@ -3,7 +3,7 @@ import { getUserByEmail } from "@/services/auth/users-repository";
 import { verifyPassword } from "@/services/auth/passwords";
 import { createSession, setSessionCookie } from "@/services/auth/sessions";
 
-// Neon HTTP driver + node:crypto want the Node runtime (not edge).
+// postgres.js (TCP sockets) + node:crypto want the Node runtime (not edge).
 export const runtime = "nodejs";
 
 /**

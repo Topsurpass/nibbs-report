@@ -45,7 +45,7 @@ function toStored(r: FullRow): StoredReport {
 	return { ...toListItem(r), data: r.data, updatedAt: r.updated_at };
 }
 
-// `report_date` is a Postgres DATE; the neon driver would otherwise return it as
+// `report_date` is a Postgres DATE; the driver would otherwise return it as
 // a timezone-shifted JS Date, so all reads cast it to text (the literal
 // "YYYY-MM-DD" that was stored).
 
@@ -140,7 +140,7 @@ export async function createReport(
 				(report_date, handover_type, outgoing_officers, incoming_officers, data, created_by)
 			values
 				(${c.date}, ${c.handoverType}, ${outgoing}, ${incoming},
-				 ${JSON.stringify(report)}::jsonb, ${userId})
+				 ${JSON.stringify(report)}::text::jsonb, ${userId})
 			returning id, report_date::text as report_date, handover_type,
 			          outgoing_officers, incoming_officers, data, created_at, updated_at
 		`,
@@ -163,7 +163,7 @@ export async function updateReport(
 			    handover_type = ${c.handoverType},
 			    outgoing_officers = ${outgoing},
 			    incoming_officers = ${incoming},
-			    data = ${JSON.stringify(report)}::jsonb,
+			    data = ${JSON.stringify(report)}::text::jsonb,
 			    updated_at = now()
 			where id = ${id}
 			returning id, report_date::text as report_date, handover_type,
