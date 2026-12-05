@@ -1,22 +1,40 @@
-# Duty attendance (night and afternoon)
+# Duty attendance (morning, afternoon and night)
 
 Page: `/attendance` (sidebar: **Duty Register**). An analyst signs in when their
-shift starts and signs out when it ends. There are two shifts:
+shift starts and signs out when it ends. There are three shifts:
 
 | Shift | Hours (Africa/Lagos) | Key |
 |---|---|---|
-| Night | 20:00 → 08:00 every day | the date the night started |
+| Morning | 08:00 → 14:00 **Sat-Sun only** | its own date |
 | Afternoon | 12:00 → 20:00 Mon-Fri, 14:00 → 20:00 Sat-Sun | its own date |
+| Night | 20:00 → 08:00 every day | the date the night started |
 
-Weekday public holidays use weekday afternoon hours. Both shifts have the same
-30-minute sign-out grace. `shifts.ts` owns the afternoon rules and wraps
-`nightWindow.ts` (unchanged) so every caller uses one shift-aware API; routes
-take `?shift=night|afternoon` and default to night, so older clients keep
-working. Rows live in the same table with a `shift` column; the register,
-calendar, per-analyst counts ("Afternoons" per person), Excel and JPEG are all
-per shift.
+On a weekend the three tile the day with no gap and no overlap (night → 08:00
+morning → 14:00 afternoon → 20:00 night). The morning shift does not exist
+Monday to Friday: `shiftRunsOn(shift, date)` is the single rule, and every window
+function answers "closed" for a shift on a day it doesn't run. Weekday public
+holidays use weekday hours (no morning shift). Every shift has the same 30-minute
+sign-out grace (a morning can be signed out of until 14:30).
 
-### Migration (expand / contract)
+`shifts.ts` owns the day-shift rules and wraps `nightWindow.ts` (unchanged) so
+every caller uses one shift-aware API; routes take `?shift=morning|afternoon|night`
+and default to night, so older clients keep working. Rows live in the same table
+with a `shift` column; the register, calendar, per-analyst counts ("Mornings",
+"Afternoons" per person), Excel and JPEG are all per shift. An admin can't record
+a morning on a weekday (`adminEntrySchema`, shared by the dialog and the route).
+
+The register opens on a shift the viewer still owes a sign-out (Saturday 08:10
+lands on the night they worked), otherwise on the day shift whose sign-in is
+open, otherwise the night (`defaultShift`).
+
+### Migration: morning duty
+
+`npm run db:push` redefines the two `shift` check constraints
+(`nibbs_night_attendance_shift_check`, `nibbs_shift_dismissals_shift_check`) to
+allow `'morning'`. It only widens them, so code that predates mornings is
+unaffected. Run it before deploying the code.
+
+### Migration (expand / contract, afternoon duty; done)
 
 `npm run db:push` adds the `shift` column (existing rows become nights) and a
 unique index on `(user_id, night_date, shift)`. The legacy `(user_id,

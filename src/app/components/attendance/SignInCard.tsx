@@ -13,8 +13,8 @@ import {
 import {
 	SHIFT_META,
 	activeDutyDate,
+	describeNextOpen,
 	dutyDateFor,
-	nextShiftOpenAfter,
 	shiftClosesAt,
 	shiftHoursSummary,
 	shiftSignOutDeadline,
@@ -191,11 +191,10 @@ export default function SignInCard({ shift, initialNightDate, initialEntry, onCh
 			detail: `${meta.label} of ${formatNightLabel(activeNight)} · closes ${formatLagosTime(shiftClosesAt(shift, activeNight))}`,
 		};
 	} else {
-		const opensAt = nextShiftOpenAfter(shift, now);
 		status = {
 			tone: "shut",
 			heading: "Sign-in is closed",
-			detail: `Opens at ${formatLagosTime(opensAt)}, in ${formatCountdown(opensAt.getTime() - now.getTime())}`,
+			detail: `Opens ${describeNextOpen(shift, now)}`,
 		};
 	}
 

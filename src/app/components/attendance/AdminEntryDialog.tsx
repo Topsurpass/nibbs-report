@@ -30,7 +30,7 @@ import {
 } from "@/components/ui/dialog";
 
 /**
- * Admin correction for one night or afternoon.
+ * Admin correction for one morning, afternoon or night.
  *
  * Validates against `adminEntrySchema` — the exact contract the route re-checks
  * server-side — so the field-level message an admin sees is the same rule that
@@ -193,7 +193,7 @@ export default function AdminEntryDialog({
 		<Dialog open={open} onOpenChange={(v) => !v && onClose()}>
 			<DialogContent className="no-print sm:max-w-md">
 				<DialogHeader>
-					<DialogTitle>{existing ? `Correct this ${meta.noun}` : `Add ${shift === "afternoon" ? "an" : "a"} ${meta.noun}`}</DialogTitle>
+					<DialogTitle>{existing ? `Correct this ${meta.noun}` : `Add ${meta.article} ${meta.noun}`}</DialogTitle>
 					<DialogDescription>
 						{formatNightLabel(formNight)} · saved as an admin entry, stamped with your name
 					</DialogDescription>

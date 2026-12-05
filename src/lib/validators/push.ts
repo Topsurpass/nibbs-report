@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isNightDate } from "@/lib/attendance/nightWindow";
-import { SHIFTS } from "@/lib/attendance/shifts";
+import { SHIFTS, type Shift } from "@/lib/attendance/shifts";
 import { isPushServiceEndpoint } from "@/lib/push/endpoints";
 
 /** The eval's mock push service runs on localhost; never allowed in production. */
@@ -21,6 +21,6 @@ export const subscriptionSchema = z.object({
 export const unsubscribeSchema = z.object({ endpoint: z.string().url() });
 
 export const notOnDutySchema = z.object({
-	shift: z.enum(SHIFTS as ["night", "afternoon"]),
+	shift: z.enum(SHIFTS as [Shift, ...Shift[]]),
 	date: z.string().refine(isNightDate, "Not a shift date."),
 });

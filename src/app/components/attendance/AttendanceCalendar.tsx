@@ -41,8 +41,8 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export default function AttendanceCalendar({ shift, month, entries, scope, onPickNight, now }: Props) {
 	const weeks = useMemo(() => buildMonthGrid(month), [month]);
 	const byNight = useMemo(() => indexByNight(entries), [entries]);
-	// The highlighted day: the running shift's date, or today for afternoons.
-	const tonight = now ? (activeDutyDate(shift, now) ?? (shift === "afternoon" ? toLagos(now).date : null)) : null;
+	// The highlighted day: the running shift's date, or today for day shifts.
+	const tonight = now ? (activeDutyDate(shift, now) ?? (shift !== "night" ? toLagos(now).date : null)) : null;
 	const meta = SHIFT_META[shift];
 
 	return (
@@ -140,7 +140,7 @@ export default function AttendanceCalendar({ shift, month, entries, scope, onPic
 				<span className="ml-auto">
 					{shift === "night"
 						? "A night runs 20:00 → 08:00 and is shown on the day it started."
-						: `An ${meta.noun} runs ${shiftHoursSummary(shift)}.`}
+						: `${meta.article === "an" ? "An" : "A"} ${meta.noun} runs ${shiftHoursSummary(shift)}.`}
 				</span>
 			</div>
 		</div>

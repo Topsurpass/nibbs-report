@@ -10,6 +10,7 @@ import {
 	Plus,
 	Moon,
 	Sun,
+	Sunrise,
 	CalendarClock,
 	CalendarDays,
 	Clock,
@@ -31,6 +32,7 @@ import { downloadSummaryJpeg } from "./paintSummary";
 import { requestNightRemoval } from "./removeNight";
 import { buildSummaryImage } from "@/lib/attendance/exportAttendance";
 import {
+	addDays,
 	addMonths,
 	currentMonth,
 	formatDuration,
@@ -41,7 +43,7 @@ import {
 	type MonthKey,
 	type NightDate,
 } from "@/lib/attendance/nightWindow";
-import { SHIFT_META, SHIFTS, shiftHoursSummary, type Shift } from "@/lib/attendance/shifts";
+import { SHIFT_META, SHIFTS, shiftDateOnOrBefore, shiftHoursSummary, type Shift } from "@/lib/attendance/shifts";
 import { personName, summarizeMonth, totalsOf } from "@/lib/attendance/summary";
 import type { AttendanceEntry, AttendancePerson } from "@/lib/attendance/types";
 import type { AuthUser } from "@/types/user";
@@ -53,7 +55,7 @@ import { cn } from "@/lib/utils";
 import PushBanner from "../push/PushBanner";
 
 /**
- * The duty register: night and afternoon shifts.
+ * The duty register: morning (weekends), afternoon and night shifts.
  *
  * Owns shift + month + scope. `/api/attendance` returns both shifts for a
  * month; the selected shift filters them here, so switching shift is instant.
@@ -78,7 +80,7 @@ interface Props {
 	initialCurrent: Record<Shift, CurrentShift>;
 }
 
-const SHIFT_ICON: Record<Shift, typeof Moon> = { night: Moon, afternoon: Sun };
+const SHIFT_ICON: Record<Shift, typeof Moon> = { morning: Sunrise, afternoon: Sun, night: Moon };
 
 type Scope = "me" | "all";
 
@@ -235,8 +237,12 @@ export default function DutyRegister({
 	// of the month being browsed — never on a date the admin is not looking at.
 	const defaultNewNight: NightDate = (() => {
 		if (!now) return `${month}-01`;
-		const candidate = (shift === "night" ? nightDateFor(now) : null) ?? toLagos(now).date;
-		return candidate.startsWith(month) ? candidate : `${month}-01`;
+		// Mornings only exist on weekends, so step back to the latest Saturday/Sunday,
+		// or forward to the month's first one, rather than open on a day that fails.
+		const candidate = shiftDateOnOrBefore(shift, (shift === "night" ? nightDateFor(now) : null) ?? toLagos(now).date);
+		if (candidate.startsWith(month)) return candidate;
+		const firstRun = shiftDateOnOrBefore(shift, addDays(`${month}-01`, 6));
+		return firstRun.startsWith(month) ? firstRun : `${month}-01`;
 	})();
 
 	return (
@@ -245,7 +251,7 @@ export default function DutyRegister({
 				icon={CalendarClock}
 				eyebrow="Operations"
 				title="Duty Register"
-				description="Sign in for your night or afternoon shift, and see every shift the team has worked."
+				description="Sign in for your morning, afternoon or night shift, and see every shift the team has worked."
 				actions={
 					/* Replay: the tour auto-shows once, but it has to stay
 					    reachable afterwards or it may as well not exist. */
@@ -382,7 +388,7 @@ export default function DutyRegister({
 						{isAdmin && scope === "all" && (
 							<Button type="button" size="sm" onClick={() => openDialog(defaultNewNight)}>
 								<Plus className="size-3.5" />
-								Add {shift === "afternoon" ? "an" : "a"} {meta.noun}
+								Add {meta.article} {meta.noun}
 							</Button>
 						)}
 					</div>

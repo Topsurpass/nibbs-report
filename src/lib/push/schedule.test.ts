@@ -78,8 +78,14 @@ test("sign-out: at the close, urgent 10 minutes before it locks, nothing once ou
 test("night: sign-in at 20:00, sign-out at 08:00 and urgent at 08:20 the next morning", () => {
 	assert.deepEqual(summary(due(lagos(FRI, "20:00"))).filter((s) => s.includes("night")), [`ada sign-in night ${FRI}`, `bola sign-in night ${FRI}`]);
 	const open = [entry("bola", "night", FRI, lagos(FRI, "20:03"))];
-	assert.deepEqual(summary(due(lagos(SAT, "08:00"), { entries: open })), [`bola sign-out night ${FRI}`]);
-	assert.deepEqual(summary(due(lagos(SAT, "08:25"), { entries: open })), [`bola sign-out-urgent night ${FRI}`]);
+	// Saturday 08:00 is also when the morning opens, so its sign-in goes out at
+	// the same tick (like the night sign-in at an afternoon's 20:00 close).
+	const night = (r: ReturnType<typeof due>) => summary(r).filter((s) => s.includes("night"));
+	assert.deepEqual(night(due(lagos(SAT, "08:00"), { entries: open })), [`bola sign-out night ${FRI}`]);
+	assert.deepEqual(night(due(lagos(SAT, "08:25"), { entries: open })), [`bola sign-out-urgent night ${FRI}`]);
+	// On a weekday morning, the night sign-out is the only thing due.
+	const thu = [entry("bola", "night", "2026-10-14", lagos("2026-10-14", "20:03"))];
+	assert.deepEqual(summary(due(lagos("2026-10-15", "08:00"), { entries: thu })), [`bola sign-out night 2026-10-14`]);
 	assert.deepEqual(summary(due(lagos(SAT, "08:31"), { entries: open })), []);
 });
 
@@ -102,4 +108,38 @@ test("payloads: plain words, a 'Not on duty' action, and a click that opens the 
 	const out = teamAlertPayload({ name: "Ada Obi", action: "sign-out", shift: "afternoon", date: FRI, at: lagos(FRI, "19:58"), userId: "ada" });
 	assert.equal(out.title, "Ada Obi signed out");
 	assert.equal(out.tag, team.tag);
+});
+
+// ---- Weekend morning ------------------------------------------------------------
+
+const SUN = "2026-10-18";
+const MON = "2026-10-19";
+
+test("Saturday 08:00: morning sign-in push to everyone; weekday 08:00: none", () => {
+	assert.deepEqual(summary(due(lagos(SAT, "08:00"))), [`ada sign-in morning ${SAT}`, `bola sign-in morning ${SAT}`]);
+	assert.deepEqual(summary(due(lagos(SUN, "09:00"))), [`ada sign-in-again morning ${SUN}`, `bola sign-in-again morning ${SUN}`]);
+	assert.deepEqual(due(lagos(MON, "08:00")), []);
+	assert.deepEqual(due(lagos(MON, "09:00")), []);
+	assert.deepEqual(due(lagos(FRI, "08:05")), []);
+});
+
+test("morning sign-out at 14:00 and urgent at 14:20, only to whoever is still signed in", () => {
+	const entries = [entry("ada", "morning", SAT, lagos(SAT, "08:03"))];
+	const at14 = summary(due(lagos(SAT, "14:00"), { entries }));
+	// The afternoon opens at the same tick: bola (and ada) get its sign-in too.
+	assert.ok(at14.includes(`ada sign-out morning ${SAT}`), at14.join("; "));
+	assert.ok(!at14.includes(`bola sign-out morning ${SAT}`));
+	assert.ok(at14.includes(`bola sign-in afternoon ${SAT}`));
+	assert.deepEqual(
+		summary(due(lagos(SAT, "14:20"), { entries })).filter((s) => s.includes("morning")),
+		[`ada sign-out-urgent morning ${SAT}`],
+	);
+});
+
+test("morning payload names the shift and its hours", () => {
+	const p = reminderPayload("sign-in", "morning", SAT);
+	assert.equal(p.title, "Morning duty has started");
+	assert.match(p.body, /08:00–14:00/);
+	assert.equal(p.url, "/attendance?shift=morning");
+	assert.match(reminderPayload("sign-out-urgent", "morning", SAT).title, /morning locks at 14:30/);
 });

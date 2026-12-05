@@ -119,7 +119,7 @@ create table if not exists nibbs_nip_bank_codes (
   updated_at  timestamptz not null default now()
 );
 
--- Duty attendance register (night and afternoon shifts). One row per analyst
+-- Duty attendance register (night, afternoon and weekend-morning shifts). One row per analyst
 -- per shift per day worked. The table keeps its original name; `shift`
 -- distinguishes the two (existing rows are nights).
 --
@@ -141,7 +141,7 @@ create table if not exists nibbs_night_attendance (
   note           text,                        -- why an admin added or changed it
   recorded_by    uuid references nibbs_users(id) on delete set null,
   shift          text not null default 'night'
-                 check (shift in ('night', 'afternoon')),
+                 check (shift in ('night', 'afternoon', 'morning')),
   created_at     timestamptz not null default now(),
   updated_at     timestamptz not null default now()
 );
@@ -155,7 +155,7 @@ create table if not exists nibbs_night_attendance (
 -- `on conflict (user_id, night_date, shift)` is deployed.
 alter table nibbs_night_attendance
   add column if not exists shift text not null default 'night'
-  check (shift in ('night', 'afternoon'));
+  check (shift in ('night', 'afternoon', 'morning'));
 
 create unique index if not exists nibbs_night_attendance_user_date_shift_key
   on nibbs_night_attendance (user_id, night_date, shift);
@@ -206,11 +206,23 @@ create index if not exists nibbs_push_log_created_idx
 -- shift date's sign-in reminders for that user, on every device.
 create table if not exists nibbs_shift_dismissals (
   user_id     uuid not null references nibbs_users(id) on delete cascade,
-  shift       text not null check (shift in ('night', 'afternoon')),
+  shift       text not null check (shift in ('night', 'afternoon', 'morning')),
   night_date  date not null,
   created_at  timestamptz not null default now(),
   primary key (user_id, shift, night_date)
 );
+
+-- Weekend morning duty (08:00 → 14:00 Sat/Sun, src/lib/attendance/shifts.ts).
+-- Databases created before it only allow night/afternoon in the two `shift`
+-- checks above (`create table if not exists` never updates them), so redefine
+-- both. Widening is safe for code that predates mornings: it never writes one.
+-- Idempotent; Postgres runs this whole file in one transaction via db:push.
+alter table nibbs_night_attendance drop constraint if exists nibbs_night_attendance_shift_check;
+alter table nibbs_night_attendance add constraint nibbs_night_attendance_shift_check
+  check (shift in ('night', 'afternoon', 'morning'));
+alter table nibbs_shift_dismissals drop constraint if exists nibbs_shift_dismissals_shift_check;
+alter table nibbs_shift_dismissals add constraint nibbs_shift_dismissals_shift_check
+  check (shift in ('night', 'afternoon', 'morning'));
 
 -- Supabase exposes every table in `public` through its Data API (PostgREST),
 -- reachable with the project's public anon key. This app never uses that API;

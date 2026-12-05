@@ -1,7 +1,8 @@
-import { formatLagosTime, formatNightLabel } from "@/lib/attendance/nightWindow";
+import { formatNightLabel } from "@/lib/attendance/nightWindow";
 import {
 	SHIFT_META,
 	dutyDateFor,
+	describeNextOpen,
 	nextShiftOpenAfter,
 	parseShift,
 	shiftClosesAt,
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
 		return Response.json(
 			{
 				ok: false,
-				error: `${meta.label} sign-in opens at ${formatLagosTime(opensAt)}.`,
+				error: `${meta.label} sign-in opens ${describeNextOpen(shift, now, { countdown: false })}.`,
 				opensAt: opensAt.toISOString(),
 			},
 			{ status: 403 },

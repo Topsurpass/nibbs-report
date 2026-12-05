@@ -23,6 +23,7 @@ import {
 	shiftClosesAt,
 	shiftHours,
 	shiftOpensAt,
+	shiftRunsOn,
 	shiftSignOutDeadline,
 	type DutyDate,
 	type Shift,
@@ -162,6 +163,8 @@ export function dueReminders(input: ScheduleInput): DueReminder[] {
 
 	for (const date of candidateDates(now)) {
 		for (const shift of SHIFTS) {
+			// The weekend-only morning shift has no reminders Monday to Friday.
+			if (!shiftRunsOn(shift, date)) continue;
 			const opens = shiftOpensAt(shift, date);
 			const closes = shiftClosesAt(shift, date);
 			const deadline = shiftSignOutDeadline(shift, date);

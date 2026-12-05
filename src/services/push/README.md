@@ -7,11 +7,12 @@ Web Push with VAPID through [`web-push`](https://github.com/web-push-libs/web-pu
 | When | To whom | Title (example) | Tap opens |
 |---|---|---|---|
 | Someone signs in / out (themselves) | every other subscribed member | "Ada Obi signed in" | `/attendance?shift=…` |
-| Shift opens (12:00 weekdays, 14:00 weekends, 20:00 night) | everyone subscribed with no entry | "Afternoon duty has started" + **Not on duty today** button | that shift |
+| Shift opens (08:00 Sat-Sun morning, 12:00 weekday / 14:00 weekend afternoon, 20:00 night) | everyone subscribed with no entry | "Afternoon duty has started" + **Not on duty today** button | that shift |
 | 60 min after the open | same, unless they signed in or said not on duty | "Still not signed in for this afternoon" | that shift |
-| Shift closes (20:00 / 08:00) | anyone signed in and not out | "Afternoon duty has ended" | that shift |
-| 10 min before sign-out locks (20:20 / 08:20) | same | "Sign out now: … locks at 20:30" (stays on screen) | that shift |
+| Shift closes (14:00 morning / 20:00 afternoon / 08:00 night) | anyone signed in and not out | "Afternoon duty has ended" | that shift |
+| 10 min before sign-out locks (14:20 / 20:20 / 08:20) | same | "Sign out now: … locks at 20:30" (stays on screen) | that shift |
 
+- The weekend-only morning shift sends nothing Monday to Friday (`shiftRunsOn` in `dueReminders`). On a weekend 08:00 carries the night's sign-out and the morning's sign-in, and 14:00 the morning's sign-out and the afternoon's sign-in: the same hand-off as 20:00.
 - Admin corrections never alert the team.
 - A repeat tap on Sign in changes nothing and alerts nobody.
 - "Not on duty today" (on the notification or in the in-app pop-up) is stored server-side, so it silences that shift on every device.

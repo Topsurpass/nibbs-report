@@ -64,7 +64,7 @@ export async function POST(request: Request) {
 			ok: true,
 			updated,
 			entry,
-			message: shift === "night" ? "Signed out. Have a good rest." : "Signed out. Thanks for covering the afternoon.",
+			message: shift === "night" ? "Signed out. Have a good rest." : `Signed out. Thanks for covering the ${SHIFT_META[shift].noun}.`,
 		});
 	} catch (err) {
 		console.error("[attendance] sign-out failed", err);

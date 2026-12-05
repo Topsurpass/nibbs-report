@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
-import { AlarmClock, Loader2, LogIn, LogOut, Moon, Sun, Timer } from "lucide-react";
+import { AlarmClock, Loader2, LogIn, LogOut, Moon, Sun, Sunrise, Timer } from "lucide-react";
 import { toast } from "sonner";
 import { useNow } from "@/hooks/useNow";
 import { IGNORE_DIALOG_ATTR, useOtherDialogOpen } from "@/hooks/useOtherDialogOpen";
@@ -35,7 +35,7 @@ import { postShiftAction } from "./shiftActions";
  */
 
 const RESYNC_MS = 2 * 60_000;
-const ICON: Record<Shift, typeof Moon> = { night: Moon, afternoon: Sun };
+const ICON: Record<Shift, typeof Moon> = { morning: Sunrise, afternoon: Sun, night: Moon };
 
 const storageKey = (userId: string) => `nibbs:shift-reminders:${userId}`;
 

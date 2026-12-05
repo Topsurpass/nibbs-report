@@ -18,7 +18,7 @@ import { SHIFT_META, type Shift } from "./shifts.ts";
 import type { AttendanceEntry, AttendancePerson } from "./types.ts";
 
 /**
- * Pure content model for the duty exports (one shift per file: night or afternoon).
+ * Pure content model for the duty exports (one shift per file: morning, afternoon or night).
  *
  * Same split as `lib/schedule/exportSchedule.ts` → `lib/schedule/excel.ts`: this
  * decides *what* the workbook says and is fully unit-testable, the exceljs
@@ -85,14 +85,14 @@ function detailHeader(shift: Shift): string[] {
 	return [SHIFT_META[shift].label, "Analyst", "Signed in", "Signed out", "Hours", "Source", "Note"];
 }
 
-/** Night keeps its original wording; afternoon names the shift. */
+/** Night keeps its original wording; day shifts name the shift. */
 function nobodyNote(shift: Shift, label: string): string {
 	return shift === "night"
 		? `No analyst signed in during ${label}.`
-		: `No analyst signed in for afternoon duty during ${label}.`;
+		: `No analyst signed in for ${SHIFT_META[shift].noun} duty during ${label}.`;
 }
 
-/** `night-duty` / `afternoon-duty`, the file name stem. */
+/** `night-duty` / `afternoon-duty` / `morning-duty`, the file name stem. */
 function fileStem(shift: Shift): string {
 	return `${shift}-duty`;
 }

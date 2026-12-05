@@ -10,7 +10,8 @@
 //   A. subscribe: auth required, non-push hosts refused, devices registered
 //   B. team alerts: A signs in / out → B and C each get it once, A gets nothing
 //   C. reminders via the cron: secret required, sign-in at the open, once only,
-//      "not on duty" respected, the follow-up nudge, sign-out at the close
+//      "not on duty" respected, the follow-up nudge, sign-out at the close,
+//      the weekend-only morning shift (Saturday yes, Monday no)
 //   D. a device the push service reports gone (410) is pruned
 // Then deletes the users (cascading devices, logs, dismissals and shifts).
 // The cron runs are scoped to the test users and a 2020 date, so real people's
@@ -220,6 +221,15 @@ try {
 	const urgent = await (await cron("2020-01-06T19:21:00Z")).json();
 	await waitFor(() => received("b").length >= 1);
 	ok("10 minutes before it locks: an urgent one that stays on screen", urgent.due === 1 && received("b")[0]?.requireInteraction === true && /locks at 20:30/.test(received("b")[0]?.title ?? ""), JSON.stringify(received("b")[0]));
+	clearInbox();
+
+	// Weekend morning (Sat/Sun 08:00 → 14:00). 2020-01-06 is a Monday, 2020-01-11 a Saturday.
+	const monMorning = await (await cron("2020-01-06T07:02:00Z")).json();
+	ok("Monday 08:02: no morning reminder (weekend-only shift)", monMorning.due === 0 && inbox.size === 0, JSON.stringify(monMorning));
+	const satMorning = await (await cron("2020-01-11T07:02:00Z")).json();
+	await waitFor(() => ["a", "b", "c"].every((k) => received(k).length >= 1));
+	ok("Saturday 08:02: a morning sign-in reminder for each of the 3", satMorning.due === 3 && ["a", "b", "c"].every((k) => received(k)[0]?.title === "Morning duty has started"), JSON.stringify(satMorning));
+	ok("...with the morning hours and its shift/date", /08:00–14:00/.test(received("b")[0]?.body ?? "") && received("b")[0]?.data?.shift === "morning" && received("b")[0]?.data?.date === "2020-01-11", JSON.stringify(received("b")[0]));
 	clearInbox();
 
 	console.log("\nD. dead devices");

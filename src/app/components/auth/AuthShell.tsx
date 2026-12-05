@@ -14,7 +14,7 @@ const FEATURES = [
 	{ icon: Receipt, title: "Settlement Audit", body: "Every NIBBS_CHECKER check on the Frame and eTranzact files." },
 	{ icon: CalendarRange, title: "Weekend Settlement", body: "Merge weekend and holiday sessions, verified row by row." },
 	{ icon: ShieldAlert, title: "Fraud Escalation", body: "One workbook per beneficiary bank from a single spool." },
-	{ icon: CalendarClock, title: "Duty Register", body: "Night and afternoon sign-ins with monthly exports." },
+	{ icon: CalendarClock, title: "Duty Register", body: "Morning, afternoon and night sign-ins with monthly exports." },
 ];
 
 /**

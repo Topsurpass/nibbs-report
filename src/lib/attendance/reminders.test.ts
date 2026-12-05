@@ -29,7 +29,7 @@ const entry = (shift: Shift, date: string, inAt: Date, outAt: Date | null = null
 	recordedBy: null,
 });
 
-const none: Record<Shift, CurrentShift> = { night: { entry: null }, afternoon: { entry: null } };
+const none: Record<Shift, CurrentShift> = { morning: { entry: null }, afternoon: { entry: null }, night: { entry: null } };
 const decide = (now: Date, current = none, memory = EMPTY_MEMORY) => decideReminder({ now, current, memory });
 
 test("weekday afternoon, not signed in: remind to sign in", () => {
@@ -39,9 +39,13 @@ test("weekday afternoon, not signed in: remind to sign in", () => {
 	assert.equal(r?.key, `afternoon:${FRI}`);
 });
 
-test("weekend 13:00: afternoon not open yet (14:00), nothing to say", () => {
-	assert.equal(decide(lagos(SAT, "13:00")), null);
-	assert.equal(decide(lagos(SAT, "14:30"))?.kind, "sign-in");
+test("weekend 13:00: afternoon not open yet (14:00), but the morning shift is", () => {
+	const r = decide(lagos(SAT, "13:00"));
+	assert.equal(r?.kind, "sign-in");
+	assert.equal(r?.shift, "morning");
+	const later = decide(lagos(SAT, "14:30"));
+	assert.equal(later?.kind, "sign-in");
+	assert.equal(later?.shift, "afternoon");
 });
 
 test("outside every shift window: nothing", () => {
@@ -99,7 +103,18 @@ test("night shift: sign-out reminder from 07:30, urgent 08:00-08:30", () => {
 	assert.equal(decide(lagos(SAT, "07:29"), current), null);
 	assert.equal((decide(lagos(SAT, "07:30"), current) as { phase?: string })?.phase, "closing-soon");
 	assert.equal((decide(lagos(SAT, "08:15"), current) as { phase?: string })?.phase, "grace");
-	assert.equal(decide(lagos(SAT, "08:31"), current), null);
+	// After the lock the night is out of reach. On a Saturday the morning shift
+	// is open by then, so its sign-in takes over (on a weekday, nothing).
+	assert.equal(decide(lagos(SAT, "08:31"), current)?.shift, "morning");
+	const thursday = { ...none, night: { entry: entry("night", "2026-10-14", lagos("2026-10-14", "20:05")) } };
+	assert.equal(decide(lagos("2026-10-15", "08:31"), thursday), null);
+});
+
+test("Saturday 08:15: the night's urgent sign-out wins over the morning sign-in", () => {
+	const current = { ...none, night: { entry: entry("night", FRI, lagos(FRI, "20:05")) } };
+	const r = decide(lagos(SAT, "08:15"), current);
+	assert.equal(r?.kind, "sign-out");
+	assert.equal(r?.shift, "night");
 });
 
 test("20:15: afternoon sign-out (deadline 20:30) wins over night sign-in", () => {
@@ -135,4 +150,32 @@ test("memory: prune drops old shifts and expired snoozes; parse survives junk", 
 		notOnDuty: ["x"],
 		snoozedUntil: { b: 5 },
 	});
+});
+
+// ---- Weekend morning ------------------------------------------------------------
+
+const WED = "2026-10-21";
+
+test("Saturday 08:05, no entry: remind to sign in for the morning", () => {
+	const r = decide(lagos(SAT, "08:05"));
+	assert.equal(r?.kind, "sign-in");
+	assert.equal(r?.shift, "morning");
+	assert.equal(r?.key, `morning:${SAT}`);
+});
+
+test("weekday 09:00: no morning reminder ever", () => {
+	assert.equal(decide(lagos(WED, "09:00")), null);
+});
+
+test("signed in for the morning: closing-soon at 13:40, urgent grace at 14:15, nothing after 14:30", () => {
+	const current = { ...none, morning: { entry: entry("morning", SAT, lagos(SAT, "08:02")) } };
+	assert.equal(decide(lagos(SAT, "13:00"), current), null);
+	const soon = decide(lagos(SAT, "13:40"), current);
+	assert.equal(soon?.kind, "sign-out");
+	assert.equal(soon?.kind === "sign-out" && soon.phase, "closing-soon");
+	const grace = decide(lagos(SAT, "14:15"), current);
+	assert.equal(grace?.kind === "sign-out" && grace.phase, "grace");
+	assert.equal(grace?.shift, "morning");
+	// After the lock the morning is out of reach; the afternoon sign-in takes over.
+	assert.equal(decide(lagos(SAT, "14:35"), current)?.shift, "afternoon");
 });

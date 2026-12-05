@@ -200,3 +200,30 @@ test("an afternoon export names the shift in title, columns, sheet and file", ()
 	assert.equal(image.columns[1].label, "Afternoons");
 	assert.equal(image.fileName, "afternoon-duty-2026-09-all-analysts.jpg");
 });
+
+test("a morning export names the shift in title, columns, sheet, file and empty note", () => {
+	const morning = (userId: string, date: string, hours: number): AttendanceEntry => {
+		const inAt = new Date(`${date}T07:00:00.000Z`); // 08:00 Lagos
+		return {
+			id: `${userId}-${date}-am`,
+			userId,
+			shift: "morning",
+			nightDate: date,
+			signedInAt: inAt.toISOString(),
+			signedOutAt: new Date(inAt.getTime() + hours * 3_600_000).toISOString(),
+			source: "self",
+			note: null,
+			recordedBy: null,
+		};
+	};
+	// 5 and 6 Sep 2026 are a Saturday and Sunday.
+	const am = [morning("u1", "2026-09-05", 6), morning("u2", "2026-09-06", 6)];
+	const model = buildAttendanceExport({ month: "2026-09", people: [ada, bode], entries: am, scope: "all", shift: "morning", generatedAt: GENERATED });
+	assert.equal(model.title, "Morning Duty Attendance — September 2026");
+	assert.equal(model.fileName, "morning-duty-2026-09-all-analysts.xlsx");
+	assert.equal(model.nights.name, "Mornings");
+
+	const empty = buildSummaryImage({ month: "2026-09", people: [ada], entries: [], scope: "all", shift: "morning", generatedAt: GENERATED });
+	assert.equal(empty.emptyNote, "No analyst signed in for morning duty during September 2026.");
+	assert.equal(empty.fileName, "morning-duty-2026-09-all-analysts.jpg");
+});

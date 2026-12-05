@@ -1,4 +1,4 @@
-// End-to-end check for the duty register (night and afternoon shifts).
+// End-to-end check for the duty register (morning, afternoon and night shifts).
 //
 // The gate tests in src/lib/attendance/*.test.ts cover the clock maths in
 // isolation. This harness closes the gap they cannot: it drives the real HTTP
@@ -333,7 +333,7 @@ ok("a night-time sign-in on the afternoon register is rejected", pmNightTime.sta
 const pmList = await (await call(`/api/attendance?month=${month}&scope=all`, {}, "admin")).json();
 const mine = pmList.entries.filter((e) => e.userId === who.analyst.id && e.shift === "afternoon");
 ok("the register returns both afternoons, tagged by shift", mine.length === 2, JSON.stringify(mine.map((e) => e.nightDate)));
-ok("every entry carries a shift", pmList.entries.every((e) => e.shift === "night" || e.shift === "afternoon"));
+ok("every entry carries a shift", pmList.entries.every((e) => ["morning", "afternoon", "night"].includes(e.shift)));
 
 const pmXl = await call(`/api/attendance/export?month=${month}&scope=all&shift=afternoon`, {}, "admin");
 ok("afternoon export is named for the shift",
@@ -367,6 +367,70 @@ if (legacy.n === 0) {
 const pmDel = await (await call(`/api/attendance/entries?userId=${who.analyst.id}&nightDate=${weekday}&shift=afternoon`, { method: "DELETE" }, "admin")).json();
 ok("deleting with shift=afternoon removes the afternoon", pmDel.removed === true, JSON.stringify(pmDel));
 await call(`/api/attendance/entries?userId=${who.analyst.id}&nightDate=${weekend}&shift=afternoon`, { method: "DELETE" }, "admin");
+
+console.log("\nI. weekend morning duty (Sat/Sun 08:00 → 14:00)");
+{
+  const tn = await (await call("/api/attendance/tonight?shift=morning")).json();
+  ok("/tonight?shift=morning answers for that shift", tn.ok === true && tn.shift === "morning" && "entry" in tn, JSON.stringify(tn));
+
+  // Mirrored independently of shifts.ts: weekends only, 08:00 up to 14:00.
+  const amOpenNow = (dow === 0 || dow === 6) && mod >= 480 && mod < 840;
+  const amSi = await call("/api/attendance/sign-in?shift=morning", { method: "POST" });
+  const amSiBody = await amSi.json();
+  if (amOpenNow) {
+    ok("morning sign-in accepted inside its window", amSi.status === 200 && amSiBody.entry?.shift === "morning", JSON.stringify(amSiBody));
+    await call(`/api/attendance/entries?userId=${who.analyst.id}&nightDate=${day}&shift=morning`, { method: "DELETE" }, "admin");
+  } else {
+    ok("morning sign-in refused outside its window", amSi.status === 403 && !amSiBody.ok, JSON.stringify(amSiBody));
+    ok("...and it says when the morning opens (on a Saturday or Sunday at 08:00)",
+       /^Morning sign-in opens (at 08:00|on (Sat|Sun) \d{1,2} \w{3} at 08:00)\.$/.test(amSiBody.error ?? ""), amSiBody.error);
+  }
+
+  const amAdd = await post({ userId: who.analyst.id, nightDate: weekend, shift: "morning", signedIn: "08:00", signedOut: "14:00" });
+  const amAddBody = await amAdd.json();
+  ok("admin can add a weekend morning 08:00 → 14:00", amAdd.status === 200 && amAddBody.ok, JSON.stringify(amAddBody));
+  ok("...stored as a morning on that date, 08:00 Lagos",
+     amAddBody.entry?.shift === "morning" && amAddBody.entry?.nightDate === weekend && amAddBody.entry?.signedInAt === `${weekend}T07:00:00.000Z`,
+     JSON.stringify(amAddBody.entry));
+
+  const amWeekday = await post({ userId: who.analyst.id, nightDate: weekday, shift: "morning", signedIn: "08:00", signedOut: "14:00" });
+  const amWeekdayBody = await amWeekday.json();
+  ok("a weekday morning is refused", amWeekday.status === 400 && /Saturdays and Sundays/.test(amWeekdayBody.error ?? ""), JSON.stringify(amWeekdayBody));
+
+  const amEarly = await post({ userId: who.analyst.id, nightDate: weekend, shift: "morning", signedIn: "07:30" });
+  ok("a weekend morning sign-in before 08:00 is refused", amEarly.status === 400);
+  const amGrace = await post({ userId: who.analyst.id, nightDate: weekend, shift: "morning", signedIn: "08:00", signedOut: "14:30" });
+  ok("a morning sign-out at 14:30 (end of grace) is accepted", amGrace.status === 200);
+  const amLate = await post({ userId: who.analyst.id, nightDate: weekend, shift: "morning", signedIn: "08:00", signedOut: "14:45" });
+  ok("a morning sign-out at 14:45 is refused", amLate.status === 400);
+  // Put the clean 08:00 → 14:00 back for the export check below.
+  await post({ userId: who.analyst.id, nightDate: weekend, shift: "morning", signedIn: "08:00", signedOut: "14:00" });
+
+  // One analyst, one Saturday: morning, afternoon and night are separate rows.
+  const pm = await post({ userId: who.analyst.id, nightDate: weekend, shift: "afternoon", signedIn: "14:00", signedOut: "20:00" });
+  const nt = await post({ userId: who.analyst.id, nightDate: weekend, shift: "night", signedIn: "20:00", signedOut: "08:00" });
+  ok("a morning, an afternoon and a night can share a weekend date", pm.status === 200 && nt.status === 200, `${pm.status} ${nt.status}`);
+  const day3 = (await (await call(`/api/attendance?month=${month}&scope=all`, {}, "admin")).json())
+    .entries.filter((e) => e.userId === who.analyst.id && e.nightDate === weekend).map((e) => e.shift).sort();
+  ok("...three rows, one per shift", JSON.stringify(day3) === JSON.stringify(["afternoon", "morning", "night"]), JSON.stringify(day3));
+
+  const amXl = await call(`/api/attendance/export?month=${month}&scope=all&shift=morning`, {}, "admin");
+  ok("morning export is named for the shift",
+     /morning-duty-\d{4}-\d{2}-all-analysts\.xlsx/.test(amXl.headers.get("content-disposition") ?? ""),
+     amXl.headers.get("content-disposition"));
+  const amWb = XLSX.read(Buffer.from(await amXl.arrayBuffer()), { type: "buffer" });
+  ok("it has Summary and Mornings sheets", amWb.SheetNames.join(",") === "Summary,Mornings", amWb.SheetNames.join(","));
+  const amSummary = XLSX.utils.sheet_to_json(amWb.Sheets.Summary, { header: 1 });
+  const amMe = amSummary.find((r) => r[1] === who.analyst.email);
+  ok("it counts the analyst's one morning and its 6 hours", Number(amMe?.[2]) === 1 && amMe?.[5] === "6h 00m", JSON.stringify(amMe));
+
+  for (const sh of ["morning", "afternoon", "night"]) {
+    await call(`/api/attendance/entries?userId=${who.analyst.id}&nightDate=${weekend}&shift=${sh}`, { method: "DELETE" }, "admin");
+  }
+  const left = (await (await call(`/api/attendance?month=${month}&scope=all`, {}, "admin")).json())
+    .entries.filter((e) => e.userId === who.analyst.id && e.nightDate === weekend);
+  ok("deleting by shift removes each of the three", left.length === 0, JSON.stringify(left));
+}
 
 // ---- clean up --------------------------------------------------------------
 for (const k of Object.keys(who)) {
