@@ -1,7 +1,8 @@
-import { isMonthKey, type MonthKey } from "@/lib/attendance/nightWindow";
+import { isMonthKey, type MonthKey, type NightDate } from "@/lib/attendance/nightWindow";
 import type { AttendanceEntry, AttendancePerson } from "@/lib/attendance/types";
 import { listUsers, type PublicUser } from "@/services/auth/users-repository";
-import { listAttendance } from "./repository";
+import { dutyRangeSchema } from "@/lib/validators/attendance";
+import { listAttendance, listAttendanceBetween } from "./repository";
 
 /**
  * Reads the register for a scope, applying the one access rule that matters:
@@ -45,4 +46,39 @@ export async function loadRegister(
 	}
 	const entries = await listAttendance({ month, userId: viewer.id });
 	return { month, scope, people: [toPerson(viewer)], entries };
+}
+
+export interface RangeRegister {
+	from: NightDate;
+	to: NightDate;
+	scope: Scope;
+	people: AttendancePerson[];
+	entries: AttendanceEntry[];
+}
+
+/** Every shift in an inclusive date range, under the same scope rule as `loadRegister`. */
+export async function loadRegisterRange(
+	viewer: PublicUser,
+	from: NightDate,
+	to: NightDate,
+	scope: Scope,
+): Promise<RangeRegister> {
+	if (scope === "all") {
+		const [users, entries] = await Promise.all([listUsers(), listAttendanceBetween({ from, to })]);
+		return { from, to, scope, people: users.map(toPerson), entries };
+	}
+	const entries = await listAttendanceBetween({ from, to, userId: viewer.id });
+	return { from, to, scope, people: [toPerson(viewer)], entries };
+}
+
+/**
+ * Read `?from=&to=` against `dutyRangeSchema`. Either the validated range or the
+ * first message to show, so both duty-totals routes refuse with the same words.
+ */
+export function parseRange(
+	params: URLSearchParams,
+): { ok: true; from: NightDate; to: NightDate } | { ok: false; error: string } {
+	const parsed = dutyRangeSchema.safeParse({ from: params.get("from") ?? "", to: params.get("to") ?? "" });
+	if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Pick a valid date range." };
+	return { ok: true, from: parsed.data.from, to: parsed.data.to };
 }

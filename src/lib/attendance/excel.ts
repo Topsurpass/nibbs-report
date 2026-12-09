@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { buildAttendanceExport, type Cell, type ExportInput, type SheetModel } from "./exportAttendance.ts";
+import { buildDutyTotalsExport, type DutyTotalsInput } from "./dutyTotals.ts";
 
 /**
  * Server-side styled workbook for the night-duty register.
@@ -63,17 +64,28 @@ function paint(wb: ExcelJS.Workbook, model: SheetModel) {
 	return ws;
 }
 
+/** Paint sheet models into one workbook, in order. Every register download goes through here. */
+export async function buildWorkbookBuffer(sheets: SheetModel[], generatedAt: Date): Promise<ArrayBuffer> {
+	const wb = new ExcelJS.Workbook();
+	wb.creator = "Audit Toolkit";
+	wb.created = generatedAt;
+	for (const sheet of sheets) paint(wb, sheet);
+	return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+}
+
 export async function buildAttendanceXlsxBuffer(
 	input: ExportInput,
 ): Promise<{ buffer: ArrayBuffer; fileName: string }> {
 	const model = buildAttendanceExport(input);
-	const wb = new ExcelJS.Workbook();
-	wb.creator = "Audit Toolkit";
-	wb.created = input.generatedAt;
+	const buffer = await buildWorkbookBuffer([model.summary, model.nights], input.generatedAt);
+	return { buffer, fileName: model.fileName };
+}
 
-	paint(wb, model.summary);
-	paint(wb, model.nights);
-
-	const buffer = await wb.xlsx.writeBuffer();
-	return { buffer: buffer as ArrayBuffer, fileName: model.fileName };
+/** All shifts counted per analyst over a date range. */
+export async function buildDutyTotalsXlsxBuffer(
+	input: DutyTotalsInput,
+): Promise<{ buffer: ArrayBuffer; fileName: string }> {
+	const model = buildDutyTotalsExport(input);
+	const buffer = await buildWorkbookBuffer([model.totals, model.duties], input.generatedAt);
+	return { buffer, fileName: model.fileName };
 }

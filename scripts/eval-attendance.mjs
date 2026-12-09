@@ -1,4 +1,5 @@
-// End-to-end check for the duty register (morning, afternoon and night shifts).
+// End-to-end check for the duty register (morning, afternoon and night shifts)
+// and the duty totals report.
 //
 // The gate tests in src/lib/attendance/*.test.ts cover the clock maths in
 // isolation. This harness closes the gap they cannot: it drives the real HTTP
@@ -430,6 +431,75 @@ console.log("\nI. weekend morning duty (Sat/Sun 08:00 → 14:00)");
   const left = (await (await call(`/api/attendance?month=${month}&scope=all`, {}, "admin")).json())
     .entries.filter((e) => e.userId === who.analyst.id && e.nightDate === weekend);
   ok("deleting by shift removes each of the three", left.length === 0, JSON.stringify(left));
+}
+
+console.log("\nJ. duty totals (every shift counted, any date range)");
+{
+  // A fixed past range nobody real works in: Sat 11 Jan 2020 is a weekend.
+  const R = { from: "2020-01-01", to: "2020-01-31" };
+  const seed = [
+    { nightDate: "2020-01-11", shift: "morning", signedIn: "08:00", signedOut: "14:00" },
+    { nightDate: "2020-01-13", shift: "afternoon", signedIn: "12:00", signedOut: "20:00" },
+    { nightDate: "2020-01-14", shift: "afternoon", signedIn: "12:00", signedOut: "20:00" },
+    { nightDate: "2020-01-14", shift: "night", signedIn: "20:00", signedOut: "" },
+  ];
+  const statuses = [];
+  for (const e of seed) statuses.push((await post({ userId: who.analyst.id, ...e })).status);
+  ok("seeded 1 weekend morning, 2 afternoons and 1 open night", statuses.every((s) => s === 200), statuses.join(","));
+
+  const qs = (o) => new URLSearchParams(o).toString();
+  const tot = await (await call(`/api/attendance/totals?${qs({ ...R, scope: "all" })}`, {}, "admin")).json();
+  const me = tot.rows?.find((r) => r.person.id === who.analyst.id);
+  ok("JSON counts the analyst's duties per shift",
+     tot.ok && JSON.stringify(me?.counts) === JSON.stringify({ morning: 1, afternoon: 2, night: 1 }) && me.total === 4,
+     JSON.stringify(me));
+  ok("...the open night is a duty with no hours (6h + 8h + 8h = 22h)", me?.open === 1 && me?.totalMinutes === 22 * 60, JSON.stringify(me));
+  ok("...the totals row is the sum of the rows",
+     tot.totals?.total === tot.rows?.reduce((n, r) => n + r.total, 0) && tot.totals?.people === tot.rows?.length,
+     JSON.stringify(tot.totals));
+  const adminRow = tot.rows?.find((r) => r.person.id === who.admin.id);
+  ok("...analysts with no duties are still listed with 0", adminRow?.total === 0, JSON.stringify(adminRow));
+
+  const xl = await call(`/api/attendance/totals/export?${qs({ ...R, scope: "all" })}`, {}, "admin");
+  ok("Excel download is an xlsx named for the range",
+     xl.status === 200 && /spreadsheetml/.test(xl.headers.get("content-type") ?? "") &&
+       /duty-totals-2020-01-01-to-2020-01-31-all-analysts\.xlsx/.test(xl.headers.get("content-disposition") ?? ""),
+     `${xl.status} ${xl.headers.get("content-disposition")}`);
+  const wb = XLSX.read(Buffer.from(await xl.arrayBuffer()), { type: "buffer" });
+  ok("it has Duty totals and Every duty sheets", wb.SheetNames.join(",") === "Duty totals,Every duty", wb.SheetNames.join(","));
+  const sheet = XLSX.utils.sheet_to_json(wb.Sheets["Duty totals"], { header: 1 });
+  const header = sheet.find((r) => r[0] === "Analyst");
+  ok("columns: Weekend mornings, Afternoons, Nights, Total duties",
+     JSON.stringify(header?.slice(2, 6)) === JSON.stringify(["Weekend mornings", "Afternoons", "Nights", "Total duties"]),
+     JSON.stringify(header));
+  const xRow = sheet.find((r) => r[1] === who.analyst.email);
+  ok("the file's row matches the JSON (1 / 2 / 1 / 4, 22h 00m)",
+     JSON.stringify(xRow?.slice(2, 8)) === JSON.stringify([1, 2, 1, 4, 1, "22h 00m"]), JSON.stringify(xRow));
+  const xTotal = sheet.find((r) => r[0] === "TOTAL");
+  ok("the file's TOTAL row matches the JSON totals", Number(xTotal?.[5]) === tot.totals?.total, JSON.stringify(xTotal));
+  const every = XLSX.utils.sheet_to_json(wb.Sheets["Every duty"], { header: 1 })
+    .filter((r) => r[2] === "Test Analystuser");
+  ok("Every duty lists the analyst's four duties with their shifts",
+     every.length === 4 && JSON.stringify(every.map((r) => r[1]).sort()) === JSON.stringify(["Afternoon", "Afternoon", "Morning", "Night"]),
+     JSON.stringify(every));
+
+  const back = await call(`/api/attendance/totals?${qs({ from: "2020-01-31", to: "2020-01-01" })}`, {}, "admin");
+  const backBody = await back.json();
+  ok("an end date before the start is refused with a reason", back.status === 400 && /on or after the start/.test(backBody.error ?? ""), JSON.stringify(backBody));
+  const long = await call(`/api/attendance/totals/export?${qs({ from: "2019-01-01", to: "2020-06-01" })}`, {}, "admin");
+  ok("a range over 366 days is refused", long.status === 400);
+  const mine = await (await call(`/api/attendance/totals?${qs({ ...R, scope: "all" })}`)).json();
+  ok("an analyst asking for everyone gets only their own row",
+     mine.ok && mine.scope === "me" && mine.rows.length === 1 && mine.rows[0].person.id === who.analyst.id && mine.rows[0].total === 4,
+     JSON.stringify({ scope: mine.scope, n: mine.rows?.length }));
+  const anonT = await fetch(`${BASE}/api/attendance/totals?${qs(R)}`, { redirect: "manual" });
+  ok("signed out, the totals are refused", anonT.status === 401, String(anonT.status));
+
+  for (const e of seed) {
+    await call(`/api/attendance/entries?userId=${who.analyst.id}&nightDate=${e.nightDate}&shift=${e.shift}`, { method: "DELETE" }, "admin");
+  }
+  const gone = await (await call(`/api/attendance/totals?${qs({ ...R, scope: "all" })}`, {}, "admin")).json();
+  ok("...and the seeded duties are removed", gone.rows?.find((r) => r.person.id === who.analyst.id)?.total === 0);
 }
 
 // ---- clean up --------------------------------------------------------------

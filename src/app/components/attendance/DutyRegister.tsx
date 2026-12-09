@@ -31,6 +31,7 @@ import { ATTENDANCE_TOUR, ATTENDANCE_TOUR_STEPS } from "./attendanceTour";
 import { downloadSummaryJpeg } from "./paintSummary";
 import { requestNightRemoval } from "./removeNight";
 import { buildSummaryImage } from "@/lib/attendance/exportAttendance";
+import DutyTotalsPanel from "./DutyTotalsPanel";
 import {
 	addDays,
 	addMonths,
@@ -405,6 +406,7 @@ export default function DutyRegister({
 						<TabsTrigger value="calendar">Calendar</TabsTrigger>
 						<TabsTrigger value="summary">{scope === "all" ? "Per analyst" : "Your month"}</TabsTrigger>
 						<TabsTrigger value="log">Every {meta.noun}</TabsTrigger>
+						<TabsTrigger value="totals">Duty totals</TabsTrigger>
 					</TabsList>
 
 					<TabsContent value="calendar" className="px-5 py-5">
@@ -438,6 +440,10 @@ export default function DutyRegister({
 							removingId={removingId}
 							resetKey={viewKey}
 						/>
+					</TabsContent>
+
+					<TabsContent value="totals" className="px-5 py-5">
+						<DutyTotalsPanel month={month} scope={scope} refreshKey={refreshKey} />
 					</TabsContent>
 				</Tabs>
 			</Card>

@@ -101,6 +101,7 @@ change if that ever stops being true.
 | `shifts.ts` | Afternoon window + one shift-aware API over both shifts. Pure. |
 | `reminders.ts` | When to show the sign-in / sign-out reminder pop-up. Pure. |
 | `summary.ts` | Per-analyst roll-ups over a month. Pure. |
+| `dutyTotals.ts` | Duty totals: every shift counted per analyst over a date range, plus its workbook model. Pure. |
 | `exportAttendance.ts` | Content model for the workbook and the JPEG. Pure. |
 | `excel.ts` | exceljs painter. Server only — decides looks, never content. |
 | `types.ts` | Wire shapes. |
@@ -122,6 +123,31 @@ analysts is never split across a page break. On the team register those analysts
 are grouped under their night (`groupNights`), because the question that view
 answers is "how many were on last night" and a flat list makes it a counting
 exercise.
+
+## Duty totals
+
+The **Duty totals** tab answers "how many duties has each analyst done", across
+every shift at once, for any From/To range (defaults to the month on screen;
+quick picks for this month, last month, this year).
+
+- `GET /api/attendance/totals?from=YYYY-MM-DD&to=YYYY-MM-DD&scope=all` returns
+  `{ rows, totals }` for the on-screen table.
+- `GET /api/attendance/totals/export?...` returns
+  `duty-totals-<from>-to-<to>-all-analysts.xlsx`. It has two sheets. "Duty totals"
+  has Weekend mornings / Afternoons / Nights / Total duties / Still open / Total
+  hours per analyst, plus a TOTAL row. "Every duty" lists each duty with its shift.
+- Both read `summarizeDuties`, so the screen and the file cannot disagree.
+- The range is checked by `dutyRangeSchema` (`lib/validators/attendance.ts`) in
+  the form and in both routes. Dates must be real, the end can't be before the
+  start, and the range can be at most 366 days. A bad range gets a 400 with the
+  message.
+- `scope=all` is admin-only, the same rule as the register. An analyst gets
+  their own row.
+- Unlike the per-shift downloads, this report lists **everyone**, including
+  zero-duty analysts. Its job is to count all users, so a 0 is part of the
+  answer.
+- Columns come from `SHIFTS`, so a new shift becomes a column without touching
+  this code.
 
 ## Gotchas worth knowing before you change anything
 
@@ -160,7 +186,8 @@ npm run eval:attendance   # end-to-end: real routes, real DB, real cookies
 The gate tests cover the maths in isolation. The eval covers the seams they
 cannot reach — the `date` round trip, authorisation actually being enforced on
 the route rather than only in the UI, and the workbook's totals row agreeing with
-its own body. It seeds a throwaway analyst and admin, then deletes both.
+its own body. Section J checks the duty totals end to end, from the JSON
+counts to the parsed xlsx. It seeds a throwaway analyst and admin, then deletes both.
 
 Which sign-in branch the eval takes depends on the wall clock: inside the window
 it verifies the accept path, outside it verifies the refusal. Run it once at night

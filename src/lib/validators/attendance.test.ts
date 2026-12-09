@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { adminEntrySchema, deleteEntrySchema } from "./attendance.ts";
+import { adminEntrySchema, deleteEntrySchema, dutyRangeSchema, rangeDays } from "./attendance.ts";
 
 const base = {
 	userId: "7b8e2f4a-1c2d-4e5f-8a9b-0c1d2e3f4a5b",
@@ -40,4 +40,31 @@ test("admin entry: an unknown shift is refused", () => {
 test("delete: morning accepted, omitted shift still means night", () => {
 	assert.equal(deleteEntrySchema.parse({ userId: base.userId, nightDate: SAT, shift: "morning" }).shift, "morning");
 	assert.equal(deleteEntrySchema.parse({ userId: base.userId, nightDate: SAT }).shift, "night");
+});
+
+test("duty range: a month, a single day and a full leap year are accepted", () => {
+	for (const [from, to] of [["2026-12-01", "2026-12-31"], ["2026-12-09", "2026-12-09"], ["2024-01-01", "2024-12-31"]]) {
+		assert.equal(dutyRangeSchema.safeParse({ from, to }).success, true, `${from}..${to}`);
+	}
+	assert.equal(rangeDays("2024-01-01", "2024-12-31"), 366);
+	assert.equal(rangeDays("2026-12-09", "2026-12-09"), 1);
+});
+
+test("duty range: end before start is refused on the end date", () => {
+	const r = dutyRangeSchema.safeParse({ from: "2026-12-10", to: "2026-12-09" });
+	assert.equal(r.success, false);
+	assert.deepEqual(r.error?.issues.map((i) => i.path.join(".")), ["to"]);
+	assert.match(r.error?.issues[0].message ?? "", /on or after the start/);
+});
+
+test("duty range: more than 366 days is refused", () => {
+	const r = dutyRangeSchema.safeParse({ from: "2025-01-01", to: "2026-01-02" });
+	assert.equal(r.success, false);
+	assert.match(r.error?.issues[0].message ?? "", /at most 366 days/);
+});
+
+test("duty range: missing or impossible dates are refused with one message each", () => {
+	const r = dutyRangeSchema.safeParse({ from: "2026-02-30", to: "" });
+	assert.equal(r.success, false);
+	assert.deepEqual(r.error?.issues.map((i) => i.message), ["Pick a real start date.", "Pick a real end date."]);
 });

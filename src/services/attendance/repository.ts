@@ -5,8 +5,8 @@ import type { Shift } from "@/lib/attendance/shifts";
 import type { AttendanceEntry, AttendanceSource } from "@/lib/attendance/types";
 
 /**
- * Persistence for the duty register (`nibbs_night_attendance`, night and
- * afternoon shifts, distinguished by `shift`).
+ * Persistence for the duty register (`nibbs_night_attendance`, every shift,
+ * distinguished by `shift`).
  *
  * No clock logic lives here — which night an instant belongs to is decided by
  * `lib/attendance/nightWindow.ts` and passed in. This module only reads and
@@ -67,27 +67,38 @@ export interface ListOptions {
 	userId?: string;
 }
 
-/** Every shift (night and afternoon) in a month, for one analyst or for everyone. */
+/** Every shift in a month, for one analyst or for everyone. */
 export async function listAttendance({ month, userId }: ListOptions): Promise<AttendanceEntry[]> {
-	const sql = requireSql();
 	const { first, last } = monthBounds(month);
+	return listAttendanceBetween({ from: first, to: last, userId });
+}
 
+export interface RangeOptions {
+	/** Inclusive Lagos dates. */
+	from: NightDate;
+	to: NightDate;
+	/** Omit to read the whole team (admin view). */
+	userId?: string;
+}
+
+/** Every shift with a date in `from..to` (inclusive), newest first. */
+export async function listAttendanceBetween({ from, to, userId }: RangeOptions): Promise<AttendanceEntry[]> {
+	const sql = requireSql();
 	const rows = (await withRetry(() =>
 		userId
 			? sql`
 				select ${sql.unsafe(SELECT_COLUMNS)}
 				from nibbs_night_attendance
-				where night_date between ${first} and ${last} and user_id = ${userId}
+				where night_date between ${from} and ${to} and user_id = ${userId}
 				order by night_date desc, shift
 			`
 			: sql`
 				select ${sql.unsafe(SELECT_COLUMNS)}
 				from nibbs_night_attendance
-				where night_date between ${first} and ${last}
+				where night_date between ${from} and ${to}
 				order by night_date desc, shift
 			`,
 	)) as Row[];
-
 	return rows.map(toEntry);
 }
 

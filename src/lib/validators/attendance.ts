@@ -41,3 +41,32 @@ export const deleteEntrySchema = z.object({
 	nightDate: z.string().refine(isNightDate, "Pick a real date."),
 	shift,
 });
+
+/** Longest range the duty totals accept: a year, leap day included. */
+export const DUTY_RANGE_MAX_DAYS = 366;
+
+/** Days from `from` to `to`, both counted (1 Dec to 1 Dec is 1 day). */
+export function rangeDays(from: string, to: string): number {
+	return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+}
+
+/**
+ * The From/To range for duty totals. Shared by the form and both routes, so the
+ * message under the date field is the same rule the server applies. The cap
+ * keeps a mistyped year from pulling the whole register in one request.
+ */
+export const dutyRangeSchema = z
+	.object({
+		from: z.string().refine(isNightDate, "Pick a real start date."),
+		to: z.string().refine(isNightDate, "Pick a real end date."),
+	})
+	.refine((v) => !isNightDate(v.from) || !isNightDate(v.to) || v.from <= v.to, {
+		path: ["to"],
+		message: "The end date must be on or after the start date.",
+	})
+	.refine(
+		(v) => !isNightDate(v.from) || !isNightDate(v.to) || v.from > v.to || rangeDays(v.from, v.to) <= DUTY_RANGE_MAX_DAYS,
+		{ path: ["to"], message: `Pick a range of at most ${DUTY_RANGE_MAX_DAYS} days.` },
+	);
+
+export type DutyRangeInput = z.infer<typeof dutyRangeSchema>;
