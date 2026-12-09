@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
 	buildDutyTotalsExport,
+	buildDutyTotalsImage,
 	dutyColumnLabel,
 	dutyTotalsOf,
 	formatRange,
@@ -141,4 +142,48 @@ test("the workbook paints both sheets with the model's cells", async () => {
 	const model = build("all").totals;
 	const last = wb.getWorksheet("Duty totals")!.getRow(model.aoa.length).values as unknown[];
 	assert.deepEqual(last.slice(1), model.aoa.at(-1));
+});
+
+const image = (scope: "me" | "all", people = [ada, bode, chi], rows = entries) =>
+	buildDutyTotalsImage({
+		from: "2026-12-01", to: "2026-12-31", rows: summarizeDuties(people, rows), scope, generatedAt: GENERATED,
+	});
+
+test("image: one column per shift, then totals and hours", () => {
+	const img = image("all");
+	assert.deepEqual(img.columns.map((c) => c.label), [
+		"Analyst", "Weekend mornings", "Afternoons", "Nights", "Total duties", "Total hours",
+	]);
+	assert.equal(img.columns[0].align, "left");
+	assert.ok(img.columns.slice(1).every((c) => c.align === "right"));
+	assert.ok(img.rows.every((r) => r.length === img.columns.length));
+	assert.equal(img.totals.length, img.columns.length);
+});
+
+test("image: rows and totals match the workbook, zero-duty analysts included", () => {
+	const img = image("all");
+	assert.deepEqual(img.rows[0], ["Ada Obi", "1", "2", "1", "4", "22h 00m"]);
+	assert.deepEqual(img.rows[2], ["Chi Eze", "0", "0", "0", "0", "0h 00m"]);
+	const xl = build("all").totals;
+	const xlTotal = xl.aoa.at(-1)!;
+	assert.deepEqual(img.totals, ["TOTAL", ...[2, 3, 4, 5].map((i) => String(xlTotal[i])), xlTotal[7]]);
+	assert.equal(img.rows.length, xl.aoa.length - xl.headerRow - 1);
+});
+
+test("image: title, subtitle and file name", () => {
+	const img = image("all");
+	assert.equal(img.title, "Duty Totals — 1 Dec 2026 to 31 Dec 2026");
+	assert.equal(img.subtitle, "5 duties by 2 of 3 analysts");
+	assert.equal(img.fileName, "duty-totals-2026-12-01-to-2026-12-31-all-analysts.jpg");
+	assert.equal(img.emptyNote, undefined);
+	const mine = image("me", [ada]);
+	assert.equal(mine.subtitle, "Ada Obi · 4 duties");
+	assert.equal(mine.fileName, "duty-totals-2026-12-01-to-2026-12-31-ada-obi.jpg");
+	assert.equal(image("me", [bode], [duty("u2", "night", "2026-12-01", 12)]).subtitle, "Bode Ayo · 1 duty");
+});
+
+test("image: nobody to list still draws a note", () => {
+	const img = image("all", [], []);
+	assert.equal(img.emptyNote, "No analysts to show.");
+	assert.deepEqual(img.totals, ["TOTAL", "0", "0", "0", "0", "0h 00m"]);
 });

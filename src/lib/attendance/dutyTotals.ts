@@ -1,5 +1,5 @@
 import { formatDuration, formatNightLabel, type NightDate } from "./nightWindow.ts";
-import { formatLagosStamp, type Cell, type SheetModel } from "./exportAttendance.ts";
+import { formatLagosStamp, type Cell, type ImageModel, type SheetModel } from "./exportAttendance.ts";
 import { entryMinutes, personName, sortEntries } from "./summary.ts";
 import { SHIFT_META, SHIFTS, type Shift } from "./shifts.ts";
 import type { AttendanceEntry, AttendancePerson } from "./types.ts";
@@ -102,6 +102,11 @@ function slug(text: string): string {
 	);
 }
 
+/** `duty-totals-2026-12-01-to-2026-12-31-all-analysts`: shared by the xlsx and the JPEG. */
+function fileStem(from: NightDate, to: NightDate, scope: "me" | "all", who: string): string {
+	return `duty-totals-${from}-to-${to}-${scope === "all" ? "all-analysts" : slug(who)}`;
+}
+
 export interface DutyTotalsInput {
 	from: NightDate;
 	to: NightDate;
@@ -176,7 +181,6 @@ export function buildDutyTotalsExport(input: DutyTotalsInput): DutyTotalsExport 
 	}
 	if (entries.length === 0) dutiesAoa.push([`No duties recorded from ${formatRange(from, to)}.`]);
 
-	const suffix = scope === "all" ? "all-analysts" : slug(who);
 	return {
 		title,
 		totals: {
@@ -192,6 +196,52 @@ export function buildDutyTotalsExport(input: DutyTotalsInput): DutyTotalsExport 
 			headerRow: dutiesHeaderRow,
 			aoa: dutiesAoa,
 		},
-		fileName: `duty-totals-${from}-to-${to}-${suffix}.xlsx`,
+		fileName: `${fileStem(from, to, scope, who)}.xlsx`,
+	};
+}
+
+// ---------------------------------------------------------------------------
+// JPEG
+// ---------------------------------------------------------------------------
+
+export interface DutyTotalsImageInput {
+	from: NightDate;
+	to: NightDate;
+	/** `summarizeDuties` output: the same rows the table and the workbook show. */
+	rows: DutyRow[];
+	scope: "me" | "all";
+	generatedAt: Date;
+}
+
+/**
+ * The duty totals as a picture for pasting into a chat: name, one count per
+ * shift, total duties, total hours. Lists the same people as the workbook
+ * (everyone, zeros included) so the two files never disagree about who is on
+ * them; the "still open" breakdown and emails stay in the workbook.
+ */
+export function buildDutyTotalsImage(input: DutyTotalsImageInput): ImageModel {
+	const { from, to, rows, scope, generatedAt } = input;
+	const totals = dutyTotalsOf(rows);
+	const who = scope === "all" ? "All analysts" : rows[0] ? personName(rows[0].person) : "Unknown analyst";
+	const duties = `${totals.total} ${totals.total === 1 ? "duty" : "duties"}`;
+	return {
+		title: `Duty Totals — ${formatRange(from, to)}`,
+		subtitle: scope === "all" ? `${duties} by ${totals.active} of ${totals.people} analysts` : `${who} · ${duties}`,
+		emptyNote: rows.length === 0 ? "No analysts to show." : undefined,
+		footer: `Generated ${formatLagosStamp(generatedAt.toISOString())} Africa/Lagos · Audit Toolkit`,
+		columns: [
+			{ label: "Analyst", weight: 2.4, align: "left" },
+			...SHIFTS.map((s) => ({ label: dutyColumnLabel(s), weight: s === "morning" ? 1.6 : 1.1, align: "right" as const })),
+			{ label: "Total duties", weight: 1.2, align: "right" },
+			{ label: "Total hours", weight: 1.2, align: "right" },
+		],
+		rows: rows.map((r) => [
+			personName(r.person),
+			...SHIFTS.map((s) => String(r.counts[s])),
+			String(r.total),
+			formatDuration(r.totalMinutes),
+		]),
+		totals: ["TOTAL", ...SHIFTS.map((s) => String(totals.counts[s])), String(totals.total), formatDuration(totals.totalMinutes)],
+		fileName: `${fileStem(from, to, scope, who)}.jpg`,
 	};
 }

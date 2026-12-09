@@ -1,10 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Download } from "lucide-react";
+import { Download, Image as ImageIcon } from "lucide-react";
 import { addMonths, currentMonth, monthBounds, toLagos, type MonthKey } from "@/lib/attendance/nightWindow";
-import { formatRange } from "@/lib/attendance/dutyTotals";
+import { buildDutyTotalsImage, formatRange } from "@/lib/attendance/dutyTotals";
 import { dutyRangeSchema, type DutyRangeInput } from "@/lib/validators/attendance";
 import { useDutyTotals } from "@/hooks/useDutyTotals";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -12,11 +13,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import DutyTotalsTable from "./DutyTotalsTable";
+import { downloadSummaryJpeg } from "./paintSummary";
 
 /**
  * "Duty totals" tab: pick any From/To range and see every shift (weekend
- * mornings, afternoons, nights) counted per analyst, with an Excel download of
- * exactly that range. Independent of the shift picker above it.
+ * mornings, afternoons, nights) counted per analyst, with an Excel and a JPEG
+ * download of exactly that range. Independent of the shift picker above it.
  *
  * The range is validated by `dutyRangeSchema`, the same schema the routes
  * apply, so an invalid range is caught here with the server's own message and
@@ -67,6 +69,20 @@ export default function DutyTotalsPanel({ month, scope, refreshKey }: Props) {
 		: null;
 	const rangeError = errors.from?.message ?? errors.to?.message ?? (parsed.success ? null : parsed.error.issues[0]?.message);
 
+	const [imageError, setImageError] = useState<string | null>(null);
+	// Painted from the rows on screen, so the picture always matches the table.
+	const saveImage = async () => {
+		if (!range || !data) return;
+		setImageError(null);
+		try {
+			await downloadSummaryJpeg(
+				buildDutyTotalsImage({ from: range.from, to: range.to, rows: data.rows, scope, generatedAt: new Date() }),
+			);
+		} catch (err) {
+			setImageError(err instanceof Error ? err.message : "Couldn't build the image.");
+		}
+	};
+
 	const pick = (p: { from: string; to: string }) => {
 		setValue("from", p.from, { shouldValidate: true });
 		setValue("to", p.to, { shouldValidate: true });
@@ -100,7 +116,11 @@ export default function DutyTotalsPanel({ month, scope, refreshKey }: Props) {
 						</Button>
 					))}
 				</div>
-				<div className="ml-auto">
+				<div className="ml-auto flex gap-2">
+					<Button type="button" variant="outline" size="sm" onClick={saveImage} disabled={!data || loading}>
+						<ImageIcon className="size-3.5" />
+						Image
+					</Button>
 					{exportHref ? (
 						<Button type="button" size="sm" render={<a href={exportHref} download />}>
 							<Download className="size-3.5" />
@@ -130,6 +150,12 @@ export default function DutyTotalsPanel({ month, scope, refreshKey }: Props) {
 						: `${formatRange(range.from, range.to)}. `}
 					Hours count signed-out duties only; an open duty is unknown, not zero.
 				</p>
+			)}
+
+			{imageError && (
+				<Alert variant="destructive" role="alert">
+					<AlertDescription>{imageError}</AlertDescription>
+				</Alert>
 			)}
 
 			{error && (

@@ -136,7 +136,11 @@ quick picks for this month, last month, this year).
   `duty-totals-<from>-to-<to>-all-analysts.xlsx`. It has two sheets. "Duty totals"
   has Weekend mornings / Afternoons / Nights / Total duties / Still open / Total
   hours per analyst, plus a TOTAL row. "Every duty" lists each duty with its shift.
-- Both read `summarizeDuties`, so the screen and the file cannot disagree.
+- **Image** saves `duty-totals-<from>-to-<to>-all-analysts.jpg` for pasting
+  into a chat. It shows the name, one count per shift, total duties and total
+  hours, for the same people as the workbook. `buildDutyTotalsImage` builds it
+  from the rows on screen, and `paintSummary.ts` paints it in the browser.
+- All three read `summarizeDuties`, so the screen, the xlsx and the JPEG cannot disagree.
 - The range is checked by `dutyRangeSchema` (`lib/validators/attendance.ts`) in
   the form and in both routes. Dates must be real, the end can't be before the
   start, and the range can be at most 366 days. A bad range gets a 400 with the

@@ -483,6 +483,17 @@ console.log("\nJ. duty totals (every shift counted, any date range)");
      every.length === 4 && JSON.stringify(every.map((r) => r[1]).sort()) === JSON.stringify(["Afternoon", "Afternoon", "Morning", "Night"]),
      JSON.stringify(every));
 
+  // The Image button paints buildDutyTotalsImage over the live JSON rows; check that model agrees with the file.
+  const { buildDutyTotalsImage } = await import("../src/lib/attendance/dutyTotals.ts");
+  const img = buildDutyTotalsImage({ ...R, rows: tot.rows, scope: "all", generatedAt: new Date() });
+  ok("image model has the analyst's row as the file does (1 / 2 / 1 / 4, 22h 00m)",
+     JSON.stringify(img.rows.find((r) => r[0] === "Test Analystuser")) === JSON.stringify(["Test Analystuser", "1", "2", "1", "4", "22h 00m"]),
+     JSON.stringify(img.rows.find((r) => r[0] === "Test Analystuser")));
+  ok("...the same people as the workbook, and the same TOTAL",
+     img.rows.length === tot.rows.length && img.totals[4] === String(xTotal?.[5]) && img.totals[5] === xTotal?.[7],
+     JSON.stringify({ img: img.totals, xl: xTotal }));
+  ok("...and a file name for the range", img.fileName === "duty-totals-2020-01-01-to-2020-01-31-all-analysts.jpg", img.fileName);
+
   const back = await call(`/api/attendance/totals?${qs({ from: "2020-01-31", to: "2020-01-01" })}`, {}, "admin");
   const backBody = await back.json();
   ok("an end date before the start is refused with a reason", back.status === 400 && /on or after the start/.test(backBody.error ?? ""), JSON.stringify(backBody));
