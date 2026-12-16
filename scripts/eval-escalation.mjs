@@ -37,6 +37,10 @@ const { mergeDirectory } = await import("../src/lib/escalation/nipDirectory.ts")
 const { readSpool } = await import("../src/lib/escalation/readSpool.ts");
 const { parseAmount, formatAmount } = await import("../src/lib/escalation/parseRows.ts");
 const { extractCode } = await import("../src/lib/escalation/detectColumns.ts");
+const { buildAllTransactionsGrid } = await import("../src/lib/escalation/allTransactions.ts");
+const { buildGridClipboard } = await import("../src/lib/escalation/clipboard.ts");
+const { buildCombinedWorkbook, toBuffer } = await import("../src/lib/escalation/workbook.ts");
+const ExcelJS = (await import("exceljs")).default;
 
 const directory = mergeDirectory();
 
@@ -145,6 +149,47 @@ for (const path of files) {
 		} else {
 			pass(`${want.unmapped} unmapped code(s) as expected`);
 		}
+	}
+
+	// --- Invariant 7: the "All transactions" table holds every grouped row once,
+	// each with its bank resolved, and its total is the grand total.
+	const options = { columns: [], includeBankName: true };
+	const grid = buildAllTransactionsGrid(result.groups, spool.headers, options, columns.amount);
+	const unresolved = grid.rows.filter((r) => !String(r[0]).trim()).length;
+	if (grid.rows.length !== grouped) {
+		fail(name, `All transactions has ${grid.rows.length} rows, ${grouped} were grouped`);
+	} else if (unresolved > 0) {
+		fail(name, `${unresolved} All-transactions row(s) have no Beneficiary Bank`);
+	} else {
+		pass(`All transactions: ${grid.rows.length} rows, every bank resolved`);
+	}
+	if (grid.totals && Math.abs(Number(grid.totals[grid.amountIndex - 1]) - result.grandTotal) > 0.005) {
+		fail(name, `All transactions total ${grid.totals[grid.amountIndex - 1]} != grand total ${result.grandTotal}`);
+	} else if (grid.totals) {
+		pass("All transactions total equals the grand total");
+	}
+
+	// --- Invariant 8: the clipboard copy pastes as exactly that grid.
+	const { tsv, html } = buildGridClipboard(grid);
+	const lines = tsv.split("\n");
+	const expectedLines = grid.rows.length + 1 + (grid.totals ? 1 : 0);
+	const ragged = lines.filter((l) => l.split("\t").length !== grid.header.length).length;
+	const htmlRows = (html.match(/<tr>/g) ?? []).length;
+	if (lines.length !== expectedLines || ragged > 0 || htmlRows !== expectedLines) {
+		fail(name, `clipboard: ${lines.length} tsv lines (${ragged} ragged), ${htmlRows} html rows, want ${expectedLines}`);
+	} else {
+		pass(`clipboard copy: ${expectedLines} lines, every line ${grid.header.length} columns`);
+	}
+
+	// --- Invariant 9: the combined workbook carries the same list as its second sheet.
+	const wb = new ExcelJS.Workbook();
+	await wb.xlsx.load(await toBuffer(buildCombinedWorkbook(result.groups, spool.headers, options, columns.amount)));
+	const sheet = wb.worksheets[1];
+	const sheetRows = sheet ? sheet.rowCount : 0;
+	if (sheet?.name !== "All transactions" || sheetRows !== expectedLines) {
+		fail(name, `combined workbook sheet 2 is "${sheet?.name}" with ${sheetRows} rows, want "All transactions" with ${expectedLines}`);
+	} else {
+		pass(`combined workbook: "All transactions" sheet with ${grid.rows.length} rows`);
 	}
 
 	console.log("  banks:");

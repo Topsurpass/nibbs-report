@@ -8,6 +8,10 @@ import EscalationSummaryPanel from "./EscalationSummaryPanel";
 import SpoolDropHero from "./SpoolDropHero";
 import ColumnPicker from "./ColumnPicker";
 import UnmappedBanner from "./UnmappedBanner";
+import TransactionsTable from "./TransactionsTable";
+import { buildGridClipboard } from "@/lib/escalation/clipboard";
+import { buildSheetGrid } from "@/lib/escalation/projectColumns";
+import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { detectColumns } from "@/lib/escalation/detectColumns";
 import {
 	groupByBank,
@@ -98,6 +102,8 @@ export default function EscalationSplitter({ initialOverrides }: Props) {
 	const [downloading, setDownloading] = useState<string | null>(null);
 
 	const tour = useTour(ESCALATION_TOUR);
+	const clipboard = useCopyToClipboard();
+	const gridOptions = useMemo(() => ({ columns: selected, includeBankName }), [selected, includeBankName]);
 
 	const directory = useMemo(() => mergeDirectory(overrides), [overrides]);
 
@@ -406,15 +412,43 @@ export default function EscalationSplitter({ initialOverrides }: Props) {
 						<section className="space-y-3">
 							<div>
 								<h2 className="text-base font-semibold text-foreground">Beneficiary banks ({result.groups.length})</h2>
-								<p className="text-sm text-muted-foreground">Download a single bank&rsquo;s workbook from its row.</p>
+								<p className="text-sm text-muted-foreground">Copy a single bank&rsquo;s transactions, or download its workbook, from its row.</p>
 							</div>
 							<BankGroupTable
 								groups={result.groups}
 								grandTotal={result.grandTotal}
 								downloading={downloading}
 								onDownload={(group: BankGroup) => void download(group.code, group.code)}
+								copiedKey={clipboard.copiedKey}
+								canCopy={!nothingSelected}
+								onCopy={(group: BankGroup) =>
+									void clipboard.copy(
+										buildGridClipboard(
+											buildSheetGrid(group, preview.spool.headers, gridOptions, analysis?.columns.amount ?? null),
+										),
+										group.code,
+									)
+								}
 							/>
 						</section>
+
+						{clipboard.error && (
+							<p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">
+								{clipboard.error}
+							</p>
+						)}
+
+						<TransactionsTable
+							// Fresh bank ticks for every file.
+							key={`${file.name}|${file.size}|${file.lastModified}`}
+							groups={result.groups}
+							fileHeaders={preview.spool.headers}
+							options={gridOptions}
+							amountColumn={analysis?.columns.amount ?? null}
+							nothingSelected={nothingSelected}
+							copiedKey={clipboard.copiedKey}
+							onCopy={(payload, key) => void clipboard.copy(payload, key)}
+						/>
 					</div>
 				</div>
 			)}

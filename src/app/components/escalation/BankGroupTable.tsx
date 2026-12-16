@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle, Check, Copy, Loader2 } from "lucide-react";
 import { groupLabel } from "@/lib/escalation/names";
 import { formatAmount } from "@/lib/escalation/parseRows";
 import type { BankGroup } from "@/lib/escalation/types";
@@ -15,14 +15,28 @@ interface BankGroupTableProps {
 	/** Code of the bank currently downloading, if any. */
 	downloading: string | null;
 	onDownload: (group: BankGroup) => void;
+	/** Copy one bank's transactions as a pasteable table. */
+	onCopy: (group: BankGroup) => void;
+	/** Code of the bank just copied, if any. */
+	copiedKey: string | null;
+	/** False when no columns are ticked. */
+	canCopy: boolean;
 }
 
 /**
  * The escalation worklist: one row per beneficiary bank, biggest exposure first,
- * each with its own download so a single bank can be re-sent without rebuilding
- * the whole set.
+ * each with its own Copy (paste straight into that bank's email) and download, so
+ * a single bank can be re-sent without rebuilding the whole set.
  */
-export default function BankGroupTable({ groups, grandTotal, downloading, onDownload }: BankGroupTableProps) {
+export default function BankGroupTable({
+	groups,
+	grandTotal,
+	downloading,
+	onDownload,
+	onCopy,
+	copiedKey,
+	canCopy,
+}: BankGroupTableProps) {
 	const totalRows = groups.reduce((n, g) => n + g.rows.length, 0);
 
 	return (
@@ -51,7 +65,18 @@ export default function BankGroupTable({ groups, grandTotal, downloading, onDown
 								{group.rows.length.toLocaleString()}
 							</TableCell>
 							<TableCell className="tnum px-4 py-3 text-right text-foreground">{formatAmount(group.total)}</TableCell>
-							<TableCell className="px-4 py-3 text-right">
+							<TableCell className="space-x-2 whitespace-nowrap px-4 py-3 text-right">
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									onClick={() => onCopy(group)}
+									disabled={!canCopy}
+									aria-label={`Copy ${groupLabel(group)} transactions`}
+								>
+									{copiedKey === group.code ? <Check /> : <Copy />}
+									{copiedKey === group.code ? "Copied" : "Copy"}
+								</Button>
 								<Button
 									type="button"
 									variant="outline"

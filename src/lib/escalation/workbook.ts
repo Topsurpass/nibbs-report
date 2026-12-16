@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import { groupSheetName } from "./names.ts";
 import { buildSheetGrid, buildSummaryGrid, type SheetGrid } from "./projectColumns.ts";
 import { resolveHeaders } from "./projectColumns.ts";
+import { ALL_TRANSACTIONS_SHEET, buildAllTransactionsGrid } from "./allTransactions.ts";
 import type { BankGroup, SplitOptions } from "./types.ts";
 
 /**
@@ -116,7 +117,8 @@ export function buildSummaryWorkbook(groups: BankGroup[]): ExcelJS.Workbook {
 }
 
 /**
- * Every bank in one book, one sheet each, led by the summary — the shape of the
+ * Every bank in one book, one sheet each, led by the summary and an All
+ * transactions sheet (every row, bank resolved) — the shape of the
  * `fraud_escalation.xls` Temz assembles by hand today.
  */
 export function buildCombinedWorkbook(
@@ -130,10 +132,17 @@ export function buildCombinedWorkbook(
 	wb.created = new Date();
 
 	paint(wb.addWorksheet("Summary"), buildSummaryGrid(groups), HEADER_FILL);
+	// Every transaction in one list, bank resolved: the same grid the page's
+	// "All transactions" table shows and copies.
+	paint(
+		wb.addWorksheet(ALL_TRANSACTIONS_SHEET),
+		buildAllTransactionsGrid(groups, fileHeaders, options, amountColumn),
+		HEADER_FILL,
+	);
 
 	// One shared `taken` set: truncated 31-char sheet names collide, and a
 	// collision here would silently drop a bank's tab.
-	const taken = new Set<string>(["summary"]);
+	const taken = new Set<string>(["summary", ALL_TRANSACTIONS_SHEET.toLowerCase()]);
 	for (const group of groups) {
 		const ws = wb.addWorksheet(groupSheetName(group, taken));
 		paint(ws, buildSheetGrid(group, fileHeaders, options, amountColumn), group.unmapped ? UNMAPPED_FILL : HEADER_FILL);
