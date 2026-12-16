@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { detectColumns } from "./detectColumns.ts";
-import { groupByBank, unmappedCodes, verifyRowAccounting } from "./groupByBank.ts";
+import { groupByBank, selectGroups, unmappedCodes, verifyRowAccounting } from "./groupByBank.ts";
 import { mergeDirectory } from "./nipDirectory.ts";
 import type { Row } from "./types.ts";
 
@@ -215,4 +215,26 @@ test("an empty spool produces an empty, balanced result", () => {
 	assert.deepEqual(result.groups, []);
 	assert.equal(result.grandTotal, 0);
 	assert.ok(verifyRowAccounting(result));
+});
+
+test("selectGroups: undefined keeps every bank, in the same order", () => {
+	const { groups } = group(spool());
+	assert.equal(selectGroups(groups, undefined), groups);
+});
+
+test("selectGroups: keeps only ticked banks, in exposure order, whatever order they were ticked", () => {
+	const { groups } = group(spool());
+	const order = groups.map((g) => g.code);
+	const picked = selectGroups(groups, ["044", "C39"]).map((g) => g.code);
+	assert.deepEqual(picked, order.filter((c) => c === "C39" || c === "044"));
+});
+
+test("selectGroups: codes match case-insensitively; unknown codes are ignored", () => {
+	const { groups } = group(spool());
+	assert.deepEqual(selectGroups(groups, ["c39", "ZZZ"]).map((g) => g.code), ["C39"]);
+});
+
+test("selectGroups: an empty tick list selects nothing", () => {
+	const { groups } = group(spool());
+	assert.deepEqual(selectGroups(groups, []), []);
 });

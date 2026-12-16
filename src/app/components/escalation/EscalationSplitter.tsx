@@ -100,6 +100,9 @@ export default function EscalationSplitter({ initialOverrides }: Props) {
 	const [includeBankName, setIncludeBankName] = useState(true);
 	const [successfulOnly, setSuccessfulOnly] = useState(false);
 	const [downloading, setDownloading] = useState<string | null>(null);
+	// Banks unticked in "Banks to include". Shared by the table, its Copy and
+	// the ZIP / combined downloads, so all of them hold the same banks.
+	const [excludedBanks, setExcludedBanks] = useState<Set<string>>(() => new Set());
 
 	const tour = useTour(ESCALATION_TOUR);
 	const clipboard = useCopyToClipboard();
@@ -128,11 +131,19 @@ export default function EscalationSplitter({ initialOverrides }: Props) {
 		return { columns, result, balanced: verifyRowAccounting(result) };
 	}, [preview, directory, successfulOnly]);
 
+	const allGroups = analysis?.result.groups;
+	const tickedBanks = useMemo(
+		() => (allGroups ?? []).filter((g) => !excludedBanks.has(g.code)).map((g) => g.code),
+		[allGroups, excludedBanks],
+	);
+	const allBanks = allGroups?.length ?? 0;
+
 	const onSelect = useCallback(
 		async (picked: File) => {
 			setError("");
 			setReading(true);
 			setFile(picked);
+			setExcludedBanks(new Set());
 			try {
 				const spool = readSpool(await picked.arrayBuffer());
 				const columns = detectColumns(
@@ -231,6 +242,8 @@ export default function EscalationSplitter({ initialOverrides }: Props) {
 						codeColumn: preview.codeColumn,
 						codeMode: preview.codeMode,
 						sheet: preview.spool.sheetName,
+						// Every bank ticked: send nothing, the server takes all.
+						banks: tickedBanks.length === allBanks ? undefined : tickedBanks,
 						target,
 					}),
 				);
@@ -270,7 +283,7 @@ export default function EscalationSplitter({ initialOverrides }: Props) {
 				setDownloading(null);
 			}
 		},
-		[file, preview, selected, includeBankName, successfulOnly],
+		[file, preview, selected, includeBankName, successfulOnly, tickedBanks, allBanks],
 	);
 
 	const toggle = (header: string) =>
@@ -384,6 +397,8 @@ export default function EscalationSplitter({ initialOverrides }: Props) {
 						totalValue={formatAmount(result.grandTotal)}
 						balanced={Boolean(analysis?.balanced)}
 						nothingSelected={nothingSelected}
+						banksTicked={tickedBanks.length}
+						banksTotal={allBanks}
 						downloading={downloading}
 						onReplace={(picked) => void onSelect(picked)}
 						onDownloadZip={() => void download("zip", "zip")}
@@ -439,13 +454,13 @@ export default function EscalationSplitter({ initialOverrides }: Props) {
 						)}
 
 						<TransactionsTable
-							// Fresh bank ticks for every file.
-							key={`${file.name}|${file.size}|${file.lastModified}`}
 							groups={result.groups}
 							fileHeaders={preview.spool.headers}
 							options={gridOptions}
 							amountColumn={analysis?.columns.amount ?? null}
 							nothingSelected={nothingSelected}
+							excluded={excludedBanks}
+							onExcludedChange={setExcludedBanks}
 							copiedKey={clipboard.copiedKey}
 							onCopy={(payload, key) => void clipboard.copy(payload, key)}
 						/>

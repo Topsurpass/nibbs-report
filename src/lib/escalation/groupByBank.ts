@@ -93,3 +93,15 @@ export function verifyRowAccounting(result: GroupResult): boolean {
 export function unmappedCodes(result: GroupResult): BankGroup[] {
 	return result.groups.filter((g) => g.unmapped);
 }
+
+/**
+ * The banks the analyst ticked, in the original (exposure) order. `undefined`
+ * means every bank; codes compare case-insensitively; unknown codes are ignored.
+ * Drives the ZIP, the combined workbook and the All transactions table, so the
+ * downloads hold exactly what the ticks on screen show.
+ */
+export function selectGroups(groups: BankGroup[], banks?: readonly string[]): BankGroup[] {
+	if (banks === undefined) return groups;
+	const keep = new Set(banks.map((b) => b.toUpperCase()));
+	return groups.filter((g) => keep.has(g.code.toUpperCase()));
+}

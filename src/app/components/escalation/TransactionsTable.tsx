@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { AlertTriangle, Check, Copy } from "lucide-react";
 import { buildAllTransactionsGrid } from "@/lib/escalation/allTransactions";
 import { buildGridClipboard, type ClipboardPayload } from "@/lib/escalation/clipboard";
@@ -17,7 +17,8 @@ import { cn } from "@/lib/utils";
 /**
  * Every transaction in one table, bank resolved, ready to copy into an email.
  *
- * Tick the banks to include (all by default); the columns follow the column
+ * Tick the banks to include (all by default). The ticks also decide which banks
+ * go into the ZIP and the combined workbook; the columns follow the column
  * picker above, exactly like the downloads. Copy puts the whole selection on the
  * clipboard as a real grid, not just the rows previewed here. The grid comes
  * from `buildAllTransactionsGrid`, the same builder as the combined workbook's
@@ -34,6 +35,9 @@ interface Props {
 	amountColumn: string | null;
 	/** No columns ticked in the column picker: nothing to copy. */
 	nothingSelected: boolean;
+	/** Unticked bank codes. Owned by the page so the downloads follow them too. */
+	excluded: ReadonlySet<string>;
+	onExcludedChange: (excluded: Set<string>) => void;
 	copiedKey: string | null;
 	onCopy: (payload: ClipboardPayload, key: string) => void;
 }
@@ -44,12 +48,14 @@ export default function TransactionsTable({
 	options,
 	amountColumn,
 	nothingSelected,
+	excluded,
+	onExcludedChange,
 	copiedKey,
 	onCopy,
 }: Props) {
-	// Unticked banks, so a bank that appears later (e.g. "Successful only"
-	// switched off) starts ticked. Reset per file by the parent's `key`.
-	const [excluded, setExcluded] = useState<Set<string>>(() => new Set());
+	// Unticked (not ticked) banks are stored, so a bank that appears later
+	// (e.g. "Successful only" switched off) starts ticked.
+	const setExcluded = onExcludedChange;
 
 	const include = useMemo(
 		() => new Set(groups.filter((g) => !excluded.has(g.code)).map((g) => g.code)),
@@ -65,13 +71,12 @@ export default function TransactionsTable({
 	const amountCol = grid.amountIndex - 1;
 	const canCopy = count > 0 && !nothingSelected;
 
-	const toggle = (code: string) =>
-		setExcluded((set) => {
-			const next = new Set(set);
-			if (next.has(code)) next.delete(code);
-			else next.add(code);
-			return next;
-		});
+	const toggle = (code: string) => {
+		const next = new Set(excluded);
+		if (next.has(code)) next.delete(code);
+		else next.add(code);
+		setExcluded(next);
+	};
 
 	const show = (value: string | number, i: number) =>
 		i === amountCol && typeof value === "number" ? formatAmount(value) : String(value);

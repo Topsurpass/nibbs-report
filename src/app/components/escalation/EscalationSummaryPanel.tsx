@@ -16,6 +16,9 @@ interface EscalationSummaryPanelProps {
 	totalValue: string;
 	balanced: boolean;
 	nothingSelected: boolean;
+	/** Banks ticked in "Banks to include"; the ZIP and combined hold only these. */
+	banksTicked: number;
+	banksTotal: number;
 	downloading: string | null;
 	onReplace: (file: File) => void;
 	onDownloadZip: () => void;
@@ -33,12 +36,15 @@ export default function EscalationSummaryPanel({
 	totalValue,
 	balanced,
 	nothingSelected,
+	banksTicked,
+	banksTotal,
 	downloading,
 	onReplace,
 	onDownloadZip,
 	onDownloadCombined,
 	className,
 }: EscalationSummaryPanelProps) {
+	const blocked = nothingSelected || banksTicked === 0 || downloading !== null;
 	const { open, inputProps } = useFileDrop((files) => onReplace(files[0]), { accept: ".xlsx,.xls,.csv", multiple: false });
 	const stats: { label: string; value: string; tone?: string }[] = [
 		{ label: "Rows in file", value: rowsInFile.toLocaleString() },
@@ -94,7 +100,7 @@ export default function EscalationSummaryPanel({
 				<Separator />
 
 				<div className="space-y-2">
-					<Button size="lg" className="w-full" onClick={onDownloadZip} disabled={nothingSelected || downloading !== null}>
+					<Button size="lg" className="w-full" onClick={onDownloadZip} disabled={blocked}>
 						{downloading === "zip" ? <Loader2 className="animate-spin" /> : <Package className="size-4" />}
 						{downloading === "zip" ? "Building…" : "Download all (.zip)"}
 					</Button>
@@ -102,13 +108,21 @@ export default function EscalationSummaryPanel({
 						variant="outline"
 						className="w-full"
 						onClick={onDownloadCombined}
-						disabled={nothingSelected || downloading !== null}
+						disabled={blocked}
 					>
 						{downloading === "combined" ? <Loader2 className="animate-spin" /> : <Download className="size-4" />}
 						{downloading === "combined" ? "Building…" : "Combined workbook"}
 					</Button>
 					{nothingSelected && (
 						<p className="text-center text-[11px] text-warning">Pick at least one column to include.</p>
+					)}
+					{!nothingSelected && banksTicked === 0 && (
+						<p className="text-center text-[11px] text-warning">Tick at least one bank to download.</p>
+					)}
+					{banksTicked > 0 && banksTicked < banksTotal && (
+						<p className="text-center text-[11px] text-muted-foreground">
+							{banksTicked} of {banksTotal} banks ticked: downloads include only those.
+						</p>
 					)}
 				</div>
 			</CardContent>

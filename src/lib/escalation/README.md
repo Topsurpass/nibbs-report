@@ -10,6 +10,15 @@ Drop a spooled fraud export on `/escalations`. The page groups every transaction
 - **Copy several banks** from the **All transactions** table. Tick the banks you
   want (all are ticked by default), then **Copy N transactions**.
 
+The **Banks to include** ticks also decide what goes into **Download all (.zip)**
+and the **Combined workbook**: their Summary, All transactions sheet and bank tabs.
+The pack panel shows "3 of 8 banks ticked" when some are left out, and blocks the
+download when none are ticked. A bank row's own **Copy** and **.xlsx** buttons
+always build that bank, ticked or not, because clicking the row is an explicit
+choice. The page sends the ticked codes as `banks` to `/api/escalations/split`,
+which filters with `selectGroups` *after* checking row accounting on the whole
+file. Nothing is sent when every bank is ticked.
+
 Copying is the fast path when there are only a few transactions: paste straight
 into the bank's email, with no workbook to open.
 

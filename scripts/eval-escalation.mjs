@@ -30,7 +30,7 @@ const EXPECTED = {
 };
 
 const { detectColumns } = await import("../src/lib/escalation/detectColumns.ts");
-const { groupByBank, verifyRowAccounting, unmappedCodes } = await import(
+const { groupByBank, verifyRowAccounting, unmappedCodes, selectGroups } = await import(
 	"../src/lib/escalation/groupByBank.ts"
 );
 const { mergeDirectory } = await import("../src/lib/escalation/nipDirectory.ts");
@@ -40,6 +40,8 @@ const { extractCode } = await import("../src/lib/escalation/detectColumns.ts");
 const { buildAllTransactionsGrid } = await import("../src/lib/escalation/allTransactions.ts");
 const { buildGridClipboard } = await import("../src/lib/escalation/clipboard.ts");
 const { buildCombinedWorkbook, toBuffer } = await import("../src/lib/escalation/workbook.ts");
+const { buildEscalationZip } = await import("../src/lib/escalation/zip.ts");
+const JSZip = (await import("jszip")).default;
 const ExcelJS = (await import("exceljs")).default;
 
 const directory = mergeDirectory();
@@ -190,6 +192,26 @@ for (const path of files) {
 		fail(name, `combined workbook sheet 2 is "${sheet?.name}" with ${sheetRows} rows, want "All transactions" with ${expectedLines}`);
 	} else {
 		pass(`combined workbook: "All transactions" sheet with ${grid.rows.length} rows`);
+	}
+
+	// --- Invariant 10: unticked banks stay out of the ZIP and the combined workbook.
+	if (result.groups.length >= 2) {
+		const ticked = result.groups.slice(0, 2).map((g) => g.code);
+		const picked = selectGroups(result.groups, ticked);
+		const pickedRows = picked.reduce((n, g) => n + g.rows.length, 0);
+		const fwb = new ExcelJS.Workbook();
+		await fwb.xlsx.load(await toBuffer(buildCombinedWorkbook(picked, spool.headers, options, columns.amount)));
+		const allSheet = fwb.getWorksheet("All transactions");
+		const allRows = allSheet ? allSheet.rowCount - 1 - (columns.amount ? 1 : 0) : -1;
+		const fzip = await JSZip.loadAsync(
+			await buildEscalationZip({ groups: picked, fileHeaders: spool.headers, options, amountColumn: columns.amount }),
+		);
+		const zipFiles = Object.keys(fzip.files).length;
+		if (fwb.worksheets.length !== 2 + 2 || allRows !== pickedRows || zipFiles !== 1 + 2) {
+			fail(name, `ticking ${ticked.join(",")}: ${fwb.worksheets.length} sheets, ${allRows}/${pickedRows} rows, ${zipFiles} zip files`);
+		} else {
+			pass(`ticking 2 banks: combined has 4 sheets (${pickedRows} rows), zip has 3 files`);
+		}
 	}
 
 	console.log("  banks:");

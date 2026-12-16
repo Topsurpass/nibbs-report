@@ -1,6 +1,6 @@
 import { requireUser } from "@/services/auth/guards";
 import { detectColumns } from "@/lib/escalation/detectColumns";
-import { groupByBank, verifyRowAccounting } from "@/lib/escalation/groupByBank";
+import { groupByBank, selectGroups, verifyRowAccounting } from "@/lib/escalation/groupByBank";
 import { mergeDirectory } from "@/lib/escalation/nipDirectory";
 import { readSpool, SpoolReadError } from "@/lib/escalation/readSpool";
 import { buildBankWorkbook, buildCombinedWorkbook, toBuffer } from "@/lib/escalation/workbook";
@@ -27,6 +27,8 @@ interface SplitRequest {
 	codeColumn?: string;
 	codeMode?: CodeMode;
 	sheet?: string;
+	/** Ticked bank codes for the ZIP and combined workbook. Omitted = every bank. */
+	banks?: string[];
 	/** "zip" (default) | "combined" | a single group's 3-char code. */
 	target?: string;
 }
@@ -129,10 +131,19 @@ export async function POST(request: Request) {
 			includeBankName: options.includeBankName ?? true,
 		};
 		const target = options.target ?? "zip";
+		// Accounting above is checked on the whole file; the ticks only choose
+		// which banks go into the pack.
+		const groups = selectGroups(
+			result.groups,
+			Array.isArray(options.banks) ? options.banks.map(String) : undefined,
+		);
+		if ((target === "zip" || target === "combined") && groups.length === 0) {
+			return badRequest("Tick at least one bank to download.");
+		}
 
 		if (target === "zip") {
 			const zip = await buildEscalationZip({
-				groups: result.groups,
+				groups,
 				fileHeaders: spool.headers,
 				options: grid,
 				amountColumn: columns.amount,
@@ -142,7 +153,7 @@ export async function POST(request: Request) {
 
 		if (target === "combined") {
 			const wb = buildCombinedWorkbook(
-				result.groups,
+				groups,
 				spool.headers,
 				grid,
 				columns.amount,
