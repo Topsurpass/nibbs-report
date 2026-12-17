@@ -79,12 +79,28 @@ export function extractCode(cell: unknown, mode: CodeMode): string {
 	return isCodeShaped(code) ? code : "";
 }
 
-function scoreColumn(
+/** Raw numbers for one column under one mode, with no thresholds applied. */
+export interface ColumnMeasure {
+	column: string;
+	mode: CodeMode;
+	/** Non-empty cells inspected (capped at MAX_SAMPLE). */
+	sampled: number;
+	/** Share of sampled cells with the right shape for `mode`, 0..1. */
+	shapeRate: number;
+	/** Share of sampled cells that resolved to a known bank, 0..1. */
+	matchRate: number;
+}
+
+/**
+ * Measure how well `column` carries a bank code under `mode`. No thresholds:
+ * the analyst may pick any column, so every column needs honest numbers.
+ */
+export function measureColumn(
 	rows: Row[],
 	column: string,
 	mode: CodeMode,
 	directory: Directory,
-): CodeColumn | null {
+): ColumnMeasure {
 	let sampled = 0;
 	let shaped = 0;
 	let resolved = 0;
@@ -98,18 +114,33 @@ function scoreColumn(
 		shaped++;
 		if (directory[code]) resolved++;
 	}
-	if (sampled === 0) return null;
-	if (shaped / sampled < MIN_SHAPE_RATE) return null;
-	const matchRate = resolved / sampled;
-	if (matchRate < MIN_RESOLVE_RATE) return null;
-	return { column, mode, matchRate, sampled };
+	return {
+		column,
+		mode,
+		sampled,
+		shapeRate: sampled ? shaped / sampled : 0,
+		matchRate: sampled ? resolved / sampled : 0,
+	};
+}
+
+function scoreColumn(
+	rows: Row[],
+	column: string,
+	mode: CodeMode,
+	directory: Directory,
+): CodeColumn | null {
+	const m = measureColumn(rows, column, mode, directory);
+	if (m.sampled === 0) return null;
+	if (m.shapeRate < MIN_SHAPE_RATE) return null;
+	if (m.matchRate < MIN_RESOLVE_RATE) return null;
+	return { column, mode, matchRate: m.matchRate, sampled: m.sampled };
 }
 
 /**
  * Ranking score. Header intent dominates match rate on purpose — a beneficiary
  * column that resolves 85% still beats an initiator column that resolves 100%.
  */
-function rank(candidate: CodeColumn): number {
+export function rank(candidate: CodeColumn): number {
 	let score = candidate.matchRate;
 	if (BENEFICIARY_HINT.test(candidate.column)) score += 1;
 	if (INITIATOR_HINT.test(candidate.column)) score -= 2;

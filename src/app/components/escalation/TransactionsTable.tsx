@@ -35,6 +35,8 @@ interface Props {
 	amountColumn: string | null;
 	/** No columns ticked in the column picker: nothing to copy. */
 	nothingSelected: boolean;
+	/** The bank-code column has been confirmed; nothing is copied before that. */
+	codeConfirmed: boolean;
 	/** Unticked bank codes. Owned by the page so the downloads follow them too. */
 	excluded: ReadonlySet<string>;
 	onExcludedChange: (excluded: Set<string>) => void;
@@ -48,6 +50,7 @@ export default function TransactionsTable({
 	options,
 	amountColumn,
 	nothingSelected,
+	codeConfirmed,
 	excluded,
 	onExcludedChange,
 	copiedKey,
@@ -69,7 +72,7 @@ export default function TransactionsTable({
 	const total = ticked.reduce((n, g) => n + g.total, 0);
 	const count = grid.rows.length;
 	const amountCol = grid.amountIndex - 1;
-	const canCopy = count > 0 && !nothingSelected;
+	const canCopy = count > 0 && !nothingSelected && codeConfirmed;
 
 	const toggle = (code: string) => {
 		const next = new Set(excluded);
@@ -138,7 +141,10 @@ export default function TransactionsTable({
 						</label>
 					))}
 				</div>
-				{nothingSelected && (
+				{!codeConfirmed && (
+					<p className="text-xs font-medium text-warning">Confirm the bank-code column above to copy.</p>
+				)}
+				{codeConfirmed && nothingSelected && (
 					<p className="text-xs font-medium text-warning">Tick at least one column above to copy.</p>
 				)}
 			</div>

@@ -19,8 +19,10 @@ interface BankGroupTableProps {
 	onCopy: (group: BankGroup) => void;
 	/** Code of the bank just copied, if any. */
 	copiedKey: string | null;
-	/** False when no columns are ticked. */
+	/** False when no columns are ticked or the code column is unconfirmed. */
 	canCopy: boolean;
+	/** False until the bank-code column is confirmed. */
+	canDownload: boolean;
 }
 
 /**
@@ -36,6 +38,7 @@ export default function BankGroupTable({
 	onCopy,
 	copiedKey,
 	canCopy,
+	canDownload,
 }: BankGroupTableProps) {
 	const totalRows = groups.reduce((n, g) => n + g.rows.length, 0);
 
@@ -82,7 +85,7 @@ export default function BankGroupTable({
 									variant="outline"
 									size="sm"
 									onClick={() => onDownload(group)}
-									disabled={downloading === group.code}
+									disabled={!canDownload || downloading === group.code}
 								>
 									{downloading === group.code ? <Loader2 className="animate-spin" /> : null}
 									{downloading === group.code ? "Building…" : ".xlsx"}

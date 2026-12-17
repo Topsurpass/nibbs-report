@@ -41,6 +41,7 @@ const { buildAllTransactionsGrid } = await import("../src/lib/escalation/allTran
 const { buildGridClipboard } = await import("../src/lib/escalation/clipboard.ts");
 const { buildCombinedWorkbook, toBuffer } = await import("../src/lib/escalation/workbook.ts");
 const { buildEscalationZip } = await import("../src/lib/escalation/zip.ts");
+const { buildCodeColumnOptions } = await import("../src/lib/escalation/codeColumnOptions.ts");
 const JSZip = (await import("jszip")).default;
 const ExcelJS = (await import("exceljs")).default;
 
@@ -212,6 +213,33 @@ for (const path of files) {
 		} else {
 			pass(`ticking 2 banks: combined has 4 sheets (${pickedRows} rows), zip has 3 files`);
 		}
+	}
+
+	// --- Invariant 11: the analyst can pick any column, the default is the
+	// detected one, and regrouping on any suggested column still balances.
+	const codeOptions = buildCodeColumnOptions(spool.rows, spool.headers, columns, directory);
+	const optionCols = codeOptions.map((o) => o.column).sort();
+	const defaults = codeOptions.filter((o) => o.isDefault);
+	if (optionCols.join("|") !== [...spool.headers].sort().join("|")) {
+		fail(name, `column picker offers ${optionCols.length} columns, file has ${spool.headers.length}`);
+	} else if (defaults.length !== 1 || defaults[0].column !== columns.code?.column || codeOptions[0] !== defaults[0]) {
+		fail(name, `default option is "${defaults[0]?.column}", detection picked "${columns.code?.column}"`);
+	} else {
+		pass(`column picker: all ${optionCols.length} columns offered, default "${defaults[0].column}" first`);
+	}
+	for (const o of codeOptions.filter((c) => c.suggested)) {
+		const regrouped = groupByBank({ rows: spool.rows, columns, directory, codeColumn: o.column, codeMode: o.mode });
+		if (!verifyRowAccounting(regrouped)) fail(name, `regrouping on "${o.column}" loses rows`);
+		else pass(`regroup on "${o.column}"${o.senderSide ? " (sender side)" : ""}: ${regrouped.groups.length} banks, accounting balances`);
+	}
+	const sender = codeOptions.find((o) => o.senderSide && o.suggested);
+	if (sender) {
+		const regrouped = groupByBank({ rows: spool.rows, columns, directory, codeColumn: sender.column, codeMode: sender.mode });
+		const before = result.groups.map((g) => g.code).sort().join(",");
+		const after = regrouped.groups.map((g) => g.code).sort().join(",");
+		if (sender.isDefault) fail(name, `sender-side column "${sender.column}" became the default`);
+		else if (before === after) fail(name, `picking "${sender.column}" did not change the bank set`);
+		else pass(`picking sender-side "${sender.column}" is flagged and changes the banks`);
 	}
 
 	console.log("  banks:");

@@ -88,6 +88,9 @@ export async function POST(request: Request) {
 		const directory = mergeDirectory(await listNipOverrides());
 		const columns = detectColumns(spool.rows, spool.headers, directory);
 
+		if (options.codeMode !== undefined && options.codeMode !== "direct" && options.codeMode !== "prefix") {
+			return badRequest("Code mode must be \"direct\" or \"prefix\".");
+		}
 		const codeColumn = options.codeColumn ?? columns.code?.column;
 		if (!codeColumn) {
 			return badRequest(

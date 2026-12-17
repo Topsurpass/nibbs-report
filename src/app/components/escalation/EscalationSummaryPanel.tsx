@@ -16,6 +16,8 @@ interface EscalationSummaryPanelProps {
 	totalValue: string;
 	balanced: boolean;
 	nothingSelected: boolean;
+	/** The bank-code column has been confirmed; nothing downloads before that. */
+	codeConfirmed: boolean;
 	/** Banks ticked in "Banks to include"; the ZIP and combined hold only these. */
 	banksTicked: number;
 	banksTotal: number;
@@ -36,6 +38,7 @@ export default function EscalationSummaryPanel({
 	totalValue,
 	balanced,
 	nothingSelected,
+	codeConfirmed,
 	banksTicked,
 	banksTotal,
 	downloading,
@@ -44,7 +47,7 @@ export default function EscalationSummaryPanel({
 	onDownloadCombined,
 	className,
 }: EscalationSummaryPanelProps) {
-	const blocked = nothingSelected || banksTicked === 0 || downloading !== null;
+	const blocked = !codeConfirmed || nothingSelected || banksTicked === 0 || downloading !== null;
 	const { open, inputProps } = useFileDrop((files) => onReplace(files[0]), { accept: ".xlsx,.xls,.csv", multiple: false });
 	const stats: { label: string; value: string; tone?: string }[] = [
 		{ label: "Rows in file", value: rowsInFile.toLocaleString() },
@@ -113,10 +116,13 @@ export default function EscalationSummaryPanel({
 						{downloading === "combined" ? <Loader2 className="animate-spin" /> : <Download className="size-4" />}
 						{downloading === "combined" ? "Building…" : "Combined workbook"}
 					</Button>
-					{nothingSelected && (
+					{!codeConfirmed && (
+						<p className="text-center text-[11px] text-warning">Confirm the bank-code column to download.</p>
+					)}
+					{codeConfirmed && nothingSelected && (
 						<p className="text-center text-[11px] text-warning">Pick at least one column to include.</p>
 					)}
-					{!nothingSelected && banksTicked === 0 && (
+					{codeConfirmed && !nothingSelected && banksTicked === 0 && (
 						<p className="text-center text-[11px] text-warning">Tick at least one bank to download.</p>
 					)}
 					{banksTicked > 0 && banksTicked < banksTotal && (

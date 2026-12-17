@@ -22,6 +22,30 @@ file. Nothing is sent when every bank is ticked.
 Copying is the fast path when there are only a few transactions: paste straight
 into the bank's email, with no workbook to open.
 
+## Choosing the bank-code column
+
+Banks are grouped by one column. A file can carry more than one code-like column
+(`beneficiary_issuer_code` and `initiator_issuer_code` both resolve cleanly), and
+grouping by the sender's column escalates every transaction to the wrong bank. So:
+
+- **Default shown.** The "Beneficiary bank code" card names the column detection
+  picked (`detectColumns`), with its mode and match rate, tagged **Default**.
+- **Any column can be picked.** `buildCodeColumnOptions` (`codeColumnOptions.ts`)
+  lists every header: the default, then the other **Suggested** candidates, then
+  **Other columns** with their real match rate. Sender-side headers are tagged
+  **Sender side** and warn when picked. "Cell holds" switches between a 3-char code
+  and the first 3 of a 13-char value.
+- **Preview before confirming.** "First rows read as" shows how the first three
+  cells resolve (`sampleCodes`), and a low match rate warns.
+- **Confirm gate.** Nothing is copied or downloaded until **Use this column** is
+  pressed. Changing the column or the mode un-confirms and resets the bank ticks.
+- **Remembered.** On confirm, the column and mode are saved in localStorage
+  (`escalation:columns:v1`, per file layout). The next file with the same headers
+  opens on that column, marked "Confirmed last time for this file layout".
+
+The download sends `codeColumn` and `codeMode`; the route rejects a column that is
+not in the file and a mode other than `direct` or `prefix`.
+
 ## One grid, everywhere
 
 Every output is built from the same pure grid, so a paste, a per-bank file and the

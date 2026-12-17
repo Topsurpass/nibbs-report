@@ -7,12 +7,14 @@ import BankGroupTable from "./BankGroupTable";
 import EscalationSummaryPanel from "./EscalationSummaryPanel";
 import SpoolDropHero from "./SpoolDropHero";
 import ColumnPicker from "./ColumnPicker";
+import CodeColumnPicker, { type ConfirmState } from "./CodeColumnPicker";
 import UnmappedBanner from "./UnmappedBanner";
 import TransactionsTable from "./TransactionsTable";
 import { buildGridClipboard } from "@/lib/escalation/clipboard";
 import { buildSheetGrid } from "@/lib/escalation/projectColumns";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
-import { detectColumns } from "@/lib/escalation/detectColumns";
+import { detectColumns, measureColumn } from "@/lib/escalation/detectColumns";
+import { buildCodeColumnOptions, describeColumn, sampleCodes } from "@/lib/escalation/codeColumnOptions";
 import {
 	groupByBank,
 	unmappedCodes,
@@ -33,9 +35,6 @@ import TourModal from "@/app/components/onboarding/TourModal";
 import { ESCALATION_TOUR, ESCALATION_TOUR_STEPS } from "./escalationTour";
 import { useTour } from "@/hooks/useTour";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 /**
  * Drop a spooled fraud export, get one escalation file per beneficiary bank.
@@ -56,33 +55,36 @@ interface Preview {
 	spool: Spool;
 	codeColumn: string;
 	codeMode: CodeMode;
+	/** Grouping column confirmed by the analyst. Copy and downloads wait for it. */
+	codeConfirm: ConfirmState;
 }
 
-/** Remembered column choices, keyed by the file's column signature. */
-function loadRemembered(
-	signature: string,
-): { columns: string[]; includeBankName: boolean } | null {
+/** What is remembered per file layout. The code fields are only set on confirm. */
+interface Remembered {
+	columns?: string[];
+	includeBankName?: boolean;
+	codeColumn?: string;
+	codeMode?: CodeMode;
+}
+
+/** Remembered choices, keyed by the file's column signature. */
+function loadRemembered(signature: string): Remembered | null {
 	try {
 		const raw = window.localStorage.getItem(STORAGE_KEY);
 		if (!raw) return null;
-		const store = JSON.parse(raw) as Record<
-			string,
-			{ columns: string[]; includeBankName: boolean }
-		>;
+		const store = JSON.parse(raw) as Record<string, Remembered>;
 		return store[signature] ?? null;
 	} catch {
 		return null;
 	}
 }
 
-function remember(
-	signature: string,
-	value: { columns: string[]; includeBankName: boolean },
-): void {
+/** Merge into the stored entry, so saving columns never forgets the code column. */
+function remember(signature: string, value: Remembered): void {
 	try {
 		const raw = window.localStorage.getItem(STORAGE_KEY);
-		const store = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-		store[signature] = value;
+		const store = raw ? (JSON.parse(raw) as Record<string, Remembered>) : {};
+		store[signature] = { ...store[signature], ...value };
 		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
 	} catch {
 		// A full or disabled localStorage must not break the split.
@@ -120,6 +122,9 @@ export default function EscalationSplitter({ initialOverrides }: Props) {
 		if (!preview) return null;
 		const { spool, codeColumn, codeMode } = preview;
 		const columns = detectColumns(spool.rows, spool.headers, directory);
+		const codeOptions = buildCodeColumnOptions(spool.rows, spool.headers, columns, directory);
+		const codeMatch = codeColumn ? measureColumn(spool.rows, codeColumn, codeMode, directory).matchRate : 0;
+		const samples = codeColumn ? sampleCodes(spool.rows, codeColumn, codeMode, directory) : [];
 		const result = groupByBank({
 			rows: spool.rows,
 			columns,
@@ -128,7 +133,7 @@ export default function EscalationSplitter({ initialOverrides }: Props) {
 			codeMode,
 			successfulOnly,
 		});
-		return { columns, result, balanced: verifyRowAccounting(result) };
+		return { columns, codeOptions, codeMatch, samples, result, balanced: verifyRowAccounting(result) };
 	}, [preview, directory, successfulOnly]);
 
 	const allGroups = analysis?.result.groups;
@@ -153,29 +158,23 @@ export default function EscalationSplitter({ initialOverrides }: Props) {
 				);
 
 				const remembered = loadRemembered(spool.headers.join("|"));
-				setSelected(
-					remembered
-						? spool.headers.filter((h) =>
-								remembered.columns.includes(h),
-							)
-						: [...spool.headers],
-				);
-				setIncludeBankName(
-					remembered ? remembered.includeBankName : true,
-				);
+				const keep = remembered?.columns;
+				setSelected(keep ? spool.headers.filter((h) => keep.includes(h)) : [...spool.headers]);
+				setIncludeBankName(remembered?.includeBankName ?? true);
 
+				// A column confirmed for this exact layout before is used again and
+				// shown as confirmed. Anything else waits for the analyst.
+				const recalled =
+					remembered?.codeColumn && spool.headers.includes(remembered.codeColumn)
+						? { column: remembered.codeColumn, mode: remembered.codeMode ?? "direct" }
+						: null;
 				setPreview({
 					spool,
-					codeColumn:
-						columns.code?.column ??
-						columns.candidates[0]?.column ??
-						"",
-					codeMode:
-						columns.code?.mode ??
-						columns.candidates[0]?.mode ??
-						"direct",
+					codeColumn: recalled?.column ?? columns.code?.column ?? columns.candidates[0]?.column ?? "",
+					codeMode: recalled?.mode ?? columns.code?.mode ?? columns.candidates[0]?.mode ?? "direct",
+					codeConfirm: recalled ? "remembered" : "pending",
 				});
-				if (!columns.code) {
+				if (!columns.code && !recalled) {
 					setError(
 						columns.candidates.length > 0
 							? "No beneficiary bank-code column was detected. Confirm the column below before downloading."
@@ -227,7 +226,7 @@ export default function EscalationSplitter({ initialOverrides }: Props) {
 
 	const download = useCallback(
 		async (target: string, busyKey: string) => {
-			if (!file || !preview) return;
+			if (!file || !preview || preview.codeConfirm === "pending") return;
 			setDownloading(busyKey);
 			setError("");
 			try {
@@ -296,7 +295,7 @@ export default function EscalationSplitter({ initialOverrides }: Props) {
 	const result = analysis?.result;
 	const unmapped = result ? unmappedCodes(result) : [];
 	const nothingSelected = selected.length === 0 && !includeBankName;
-	const candidates = analysis?.columns.candidates ?? [];
+	const codeConfirmed = preview?.codeConfirm !== "pending";
 
 	return (
 		<div className="space-y-6 p-4 md:p-6">
@@ -328,64 +327,38 @@ export default function EscalationSplitter({ initialOverrides }: Props) {
 				// One grid: narrow screens read setup → pack → banks; xl keeps the
 				// pack (accounting + downloads) in a sticky right column.
 				<div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]">
-					{/* Bank-code column: always visible and always overridable. Getting
-					    this wrong escalates to the sending bank instead of the receiving
-					    one, so it is never a silent decision. */}
-					<Card className="xl:col-start-1">
-						<CardHeader>
-							<CardTitle>Beneficiary bank code</CardTitle>
-							<CardDescription>
-								Confirm this is the <strong className="text-foreground">beneficiary</strong> column, not the sender.
-							</CardDescription>
-						</CardHeader>
-						<CardContent className="space-y-3">
-							<div className="flex flex-wrap items-center gap-4">
-								<div className="min-w-60 flex-1">
-									<Select
-										value={preview.codeColumn}
-										onValueChange={(column) => {
-											if (!column) return;
-											const match = candidates.find((c) => c.column === column);
-											setPreview((p) => (p ? { ...p, codeColumn: column, codeMode: match?.mode ?? "direct" } : p));
-										}}
-									>
-										<SelectTrigger id="code-column" aria-label="Beneficiary bank-code column" className="w-full">
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											{candidates.length === 0 && (
-												<SelectItem value="__none__" disabled>
-													No candidate found
-												</SelectItem>
-											)}
-											{candidates.map((c) => (
-												<SelectItem key={c.column} value={c.column}>
-													{c.column} — {c.mode === "direct" ? "code" : "13-char prefix"},{" "}
-													{Math.round(c.matchRate * 100)}% matched
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-								</div>
-								<label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-									<Checkbox checked={successfulOnly} onCheckedChange={() => setSuccessfulOnly((v) => !v)} />
-									Successful only
-									{result.filteredOut > 0 && (
-										<span className="text-xs text-muted-foreground">
-											({result.filteredOut.toLocaleString()} hidden)
-										</span>
-									)}
-								</label>
-							</div>
-							{result.noCode.length > 0 && (
-								<p className="rounded-lg bg-warning/10 px-3 py-2 text-xs font-medium text-warning">
-									{result.noCode.length.toLocaleString()} row
-									{result.noCode.length === 1 ? " has" : "s have"} no readable bank code and{" "}
-									{result.noCode.length === 1 ? "is" : "are"} not in any file. Check the column above.
-								</p>
-							)}
-						</CardContent>
-					</Card>
+					{/* Bank-code column: always visible, always overridable, and
+					    confirmed before anything leaves the page. Getting this wrong
+					    escalates to the sending bank instead of the receiving one. */}
+					<CodeColumnPicker
+						options={analysis?.codeOptions ?? []}
+						column={preview.codeColumn}
+						mode={preview.codeMode}
+						matchRate={analysis?.codeMatch ?? 0}
+						samples={analysis?.samples ?? []}
+						confirm={preview.codeConfirm}
+						onColumnChange={(column) => {
+							const option = analysis?.codeOptions.find((o) => o.column === column);
+							const mode = option?.mode ?? describeColumn(preview.spool.rows, column, directory).mode;
+							setExcludedBanks(new Set());
+							setError("");
+							setPreview((p) => (p ? { ...p, codeColumn: column, codeMode: mode, codeConfirm: "pending" } : p));
+						}}
+						onModeChange={(mode) => {
+							setExcludedBanks(new Set());
+							setPreview((p) => (p ? { ...p, codeMode: mode, codeConfirm: "pending" } : p));
+						}}
+						onConfirm={() => {
+							setError("");
+							remember(signature, { codeColumn: preview.codeColumn, codeMode: preview.codeMode });
+							setPreview((p) => (p ? { ...p, codeConfirm: "confirmed" } : p));
+						}}
+						onUnconfirm={() => setPreview((p) => (p ? { ...p, codeConfirm: "pending" } : p))}
+						successfulOnly={successfulOnly}
+						onToggleSuccessfulOnly={() => setSuccessfulOnly((v) => !v)}
+						filteredOut={result.filteredOut}
+						noCode={result.noCode.length}
+					/>
 
 					<EscalationSummaryPanel
 						className="xl:sticky xl:top-20 xl:col-start-2 xl:row-span-2 xl:row-start-1"
@@ -397,6 +370,7 @@ export default function EscalationSplitter({ initialOverrides }: Props) {
 						totalValue={formatAmount(result.grandTotal)}
 						balanced={Boolean(analysis?.balanced)}
 						nothingSelected={nothingSelected}
+						codeConfirmed={codeConfirmed}
 						banksTicked={tickedBanks.length}
 						banksTotal={allBanks}
 						downloading={downloading}
@@ -435,7 +409,8 @@ export default function EscalationSplitter({ initialOverrides }: Props) {
 								downloading={downloading}
 								onDownload={(group: BankGroup) => void download(group.code, group.code)}
 								copiedKey={clipboard.copiedKey}
-								canCopy={!nothingSelected}
+								canCopy={!nothingSelected && codeConfirmed}
+								canDownload={codeConfirmed}
 								onCopy={(group: BankGroup) =>
 									void clipboard.copy(
 										buildGridClipboard(
@@ -459,6 +434,7 @@ export default function EscalationSplitter({ initialOverrides }: Props) {
 							options={gridOptions}
 							amountColumn={analysis?.columns.amount ?? null}
 							nothingSelected={nothingSelected}
+							codeConfirmed={codeConfirmed}
 							excluded={excludedBanks}
 							onExcludedChange={setExcludedBanks}
 							copiedKey={clipboard.copiedKey}
