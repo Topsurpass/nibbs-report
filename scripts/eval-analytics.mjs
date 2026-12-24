@@ -146,6 +146,14 @@ const additive = ["duties", "minutes", "slots", "covered", "uncovered", "neverSi
 const split = additive.filter((m) => h1.kpis[m] + h2.kpis[m] !== k[m]);
 check(split.length === 0, `two halves add up to the whole for ${additive.join(", ")}`, `halves don't add up for: ${split.join(", ")}`);
 
+// 8. Per-shift rankings add up to the shift totals and leaders hold the max.
+const rankBad = a.leaders.byShift.filter((r) => {
+	const st = a.shifts.find((s) => s.shift === r.shift);
+	const max = Math.max(0, ...a.people.map((p) => p.counts[r.shift]));
+	return sum(r.rows, (x) => x.value) !== st.duties || r.leaders.some((l) => l.value !== max) || a.people.filter((p) => p.counts[r.shift] === max && max > 0).length !== r.leaders.length;
+}).length;
+check(rankBad === 0, `per-shift rankings add up to shift totals; every tied leader is listed (${a.leaders.byShift.map((r) => r.shift + ":" + r.leaders.map((l) => l.name).join("/")).join(", ")})`, `${rankBad} shift rankings are wrong`);
+
 // Sanity on the workload signal the seed builds in.
 check(a.fairness.cv > 0 && a.fairness.spread > 0, `uneven seeded workload is detected (variation ${Math.round(a.fairness.cv * 100)}%, spread ${a.fairness.spread})`, "fairness metrics missed an uneven workload");
 check(a.people.some((p) => p.inactive), `the 20-day tail flags inactive analysts (${a.people.filter((p) => p.inactive).length})`, "no one flagged after 20 days without duties");

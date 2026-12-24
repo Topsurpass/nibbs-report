@@ -5,6 +5,7 @@ import type { DutyAnalytics } from "@/lib/analytics/dutyAnalytics";
 import { SHIFTS } from "@/lib/attendance/shifts";
 import StatTile from "@/app/components/layout/StatTile";
 import ChartCard from "./ChartCard";
+import { LeaderTiles } from "./ShiftLeaders";
 import { DataTable, Donut, ShiftStackedBar, ValueBar } from "./charts";
 import { hm, pct, SHIFT_CHART, SHIFT_LABEL, toHours } from "./format";
 
@@ -48,6 +49,8 @@ export default function OverviewTab({ data }: { data: DutyAnalytics }) {
 				<StatTile icon={UserCog} label="Added by admin" value={k.adminRecorded} hint={`${pct(k.adminShare)} of duties`} />
 				<StatTile icon={UserCheck} label="Doubled shifts" value={k.doubled} hint="two or more people on one shift" />
 			</div>
+
+			<LeaderTiles leaders={data.leaders} />
 
 			<ChartCard
 				title={perDay ? "Duties per day" : "Duties per week"}

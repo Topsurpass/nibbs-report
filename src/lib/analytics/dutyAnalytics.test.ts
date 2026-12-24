@@ -248,3 +248,13 @@ test("helpers", () => {
 	assert.equal(median([]), null);
 	assert.equal(daysBetween("2026-12-28", "2027-01-03"), 6);
 });
+
+test("leaders: per-shift rankings match per-analyst counts", () => {
+	const a = buildDutyAnalytics(input());
+	const night = a.leaders.byShift.find((s) => s.shift === "night")!;
+	assert.deepEqual(night.leaders.map((r) => r.name).sort(), ["Ada Test", "Bode Test"]); // one night each
+	assert.equal(night.total, a.shifts.find((s) => s.shift === "night")!.duties);
+	const aft = a.leaders.byShift.find((s) => s.shift === "afternoon")!;
+	assert.deepEqual(aft.rows.map((r) => [r.name, r.value]), [["Bode Test", 2], ["Ada Test", 1]]);
+	assert.deepEqual(a.leaders.byShift.find((s) => s.shift === "morning")!.never.sort(), ["Bode Test", "Chi Test"]);
+});

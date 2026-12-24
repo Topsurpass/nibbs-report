@@ -11,6 +11,7 @@ import {
 import { entryMinutes, personName } from "../attendance/summary.ts";
 import { formatRangeDate } from "../attendance/dutyTotals.ts";
 import { formatWeek, weekStart } from "../attendance/weeklySchedule.ts";
+import { buildLeaders, type Leaders } from "./shiftLeaders.ts";
 import type { AttendanceEntry, AttendancePerson } from "../attendance/types.ts";
 
 /**
@@ -223,6 +224,8 @@ export interface DutyAnalytics {
 	hoursByWeek: HoursPoint[];
 	hoursByMonth: HoursPoint[];
 	people: PersonStats[];
+	/** Who did each shift (and most duties, hours, weekends, on-time) the most. */
+	leaders: Leaders;
 	fairness: {
 		mean: number;
 		spread: number;
@@ -702,6 +705,7 @@ export function buildDutyAnalytics(input: AnalyticsInput): DutyAnalytics {
 		hoursByWeek,
 		hoursByMonth,
 		people: personStats,
+		leaders: buildLeaders(personStats),
 		fairness: {
 			mean: Math.round(mean * 100) / 100,
 			spread: totals.length ? Math.max(...totals) - Math.min(...totals) : 0,

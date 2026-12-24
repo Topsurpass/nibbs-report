@@ -30,6 +30,8 @@ same arrays, so they cannot disagree.
 | Equal share / spread / variation | Mean duties per team member; busiest minus lightest; coefficient of variation (standard deviation / mean). 0% means a perfectly even split. |
 | Inactive | Active analyst with no duty in the last 14 days of the range (`INACTIVE_DAYS`). Needs a range of at least 14 days. |
 | Longest gap / current run | Most consecutive days in the range without a duty; consecutive days with a duty ending on the last counted day. |
+| Who did each shift most | `shiftLeaders.ts`: per shift, everyone who did it, ranked by count (ties share a rank: 1, 1, 3; hours break display order only). Leaders = everyone tied for the most. Each row shows count, share of that shift, and hours on it. "No X yet" lists active analysts who never did that shift in the range. Shown on Overview (tiles) and Workload (full rankings). |
+| Most punctual | Highest on-time rate among people with at least 3 self sign-ins (`MIN_SIGN_INS`), so one lucky sign-in can't top the list. |
 | Duties per day / week | Per day for ranges of 31 days or less, per Monday week beyond. |
 
 ## Sign-in history caveat

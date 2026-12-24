@@ -7,8 +7,9 @@ import StatTile from "@/app/components/layout/StatTile";
 import ChartCard from "./ChartCard";
 import { DataTable, Donut, ShiftStackedBar, ValueBar } from "./charts";
 import { hm, pct, SHIFT_LABEL, toHours } from "./format";
+import { LeaderTiles, MoreLeaders, ShiftRankings } from "./ShiftLeaders";
 
-/** Who carries the load: duties and hours per analyst, share vs equal share, fairness. */
+/** Who carries the load: who did each shift most, duties and hours per analyst, share vs equal share, fairness. */
 export default function WorkloadTab({ data }: { data: DutyAnalytics }) {
 	const f = data.fairness;
 	const rows = data.people.map((p) => ({ name: p.name, ...p.counts }));
@@ -24,6 +25,16 @@ export default function WorkloadTab({ data }: { data: DutyAnalytics }) {
 
 	return (
 		<div className="space-y-6">
+			<section className="space-y-4" aria-labelledby="leaders-heading">
+				<div>
+					<h2 id="leaders-heading" className="text-base font-semibold text-foreground">Who did each shift most</h2>
+					<p className="text-sm text-muted-foreground">Ranked by number of shifts. Each row: count · share of that shift · hours.</p>
+				</div>
+				<LeaderTiles leaders={data.leaders} />
+				<ShiftRankings leaders={data.leaders} />
+				<MoreLeaders leaders={data.leaders} />
+			</section>
+
 			<div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
 				<StatTile icon={Users} label="Equal share" value={`${f.mean} duties`} hint={`across ${data.kpis.team} analysts`} />
 				<StatTile icon={Scale} label="Spread" value={`${f.spread} duties`} hint={`variation ${Math.round(f.cv * 100)}%: ${cvWord}`} tone={f.cv > 0.5 ? "warning" : "default"} />
