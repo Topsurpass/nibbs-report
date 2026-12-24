@@ -92,7 +92,7 @@ export function formatRange(from: NightDate, to: NightDate): string {
 	return from === to ? formatRangeDate(from) : `${formatRangeDate(from)} to ${formatRangeDate(to)}`;
 }
 
-function slug(text: string): string {
+export function slug(text: string): string {
 	return (
 		text
 			.toLowerCase()
@@ -105,6 +105,36 @@ function slug(text: string): string {
 /** `duty-totals-2026-12-01-to-2026-12-31-all-analysts`: shared by the xlsx and the JPEG. */
 function fileStem(from: NightDate, to: NightDate, scope: "me" | "all", who: string): string {
 	return `duty-totals-${from}-to-${to}-${scope === "all" ? "all-analysts" : slug(who)}`;
+}
+
+/**
+ * "Every duty" sheet: one line per duty in the range, oldest first. Shared by the
+ * duty-totals and weekly-schedule workbooks so both list duties the same way.
+ */
+export function buildEveryDutySheet(
+	title: string,
+	people: AttendancePerson[],
+	entries: AttendanceEntry[],
+	from: NightDate,
+	to: NightDate,
+): SheetModel {
+	const nameById = new Map(people.map((p) => [p.id, personName(p)]));
+	const aoa: Cell[][] = [[`${title} — every duty`], [], ["Date", "Shift", "Analyst", "Signed in", "Signed out", "Hours", "Source", "Note"]];
+	const headerRow = aoa.length;
+	for (const e of sortEntries(entries)) {
+		aoa.push([
+			`${e.nightDate} (${formatNightLabel(e.nightDate)})`,
+			SHIFT_META[e.shift].label,
+			nameById.get(e.userId) ?? "Unknown analyst",
+			formatLagosStamp(e.signedInAt),
+			formatLagosStamp(e.signedOutAt),
+			formatDuration(entryMinutes(e)),
+			e.source === "admin" ? "Added by admin" : "Self",
+			e.note ?? "",
+		]);
+	}
+	if (entries.length === 0) aoa.push([`No duties recorded from ${formatRange(from, to)}.`]);
+	return { name: "Every duty", widths: [24, 12, 28, 20, 20, 10, 16, 40], headerRow, aoa };
 }
 
 export interface DutyTotalsInput {
@@ -163,23 +193,7 @@ export function buildDutyTotalsExport(input: DutyTotalsInput): DutyTotalsExport 
 		formatDuration(totals.totalMinutes),
 	]);
 
-	// ---- Every duty sheet ----
-	const nameById = new Map(people.map((p) => [p.id, personName(p)]));
-	const dutiesAoa: Cell[][] = [[`${title} — every duty`], [], ["Date", "Shift", "Analyst", "Signed in", "Signed out", "Hours", "Source", "Note"]];
-	const dutiesHeaderRow = dutiesAoa.length;
-	for (const e of sortEntries(entries)) {
-		dutiesAoa.push([
-			`${e.nightDate} (${formatNightLabel(e.nightDate)})`,
-			SHIFT_META[e.shift].label,
-			nameById.get(e.userId) ?? "Unknown analyst",
-			formatLagosStamp(e.signedInAt),
-			formatLagosStamp(e.signedOutAt),
-			formatDuration(entryMinutes(e)),
-			e.source === "admin" ? "Added by admin" : "Self",
-			e.note ?? "",
-		]);
-	}
-	if (entries.length === 0) dutiesAoa.push([`No duties recorded from ${formatRange(from, to)}.`]);
+	const duties = buildEveryDutySheet(title, people, entries, from, to);
 
 	return {
 		title,
@@ -190,12 +204,7 @@ export function buildDutyTotalsExport(input: DutyTotalsInput): DutyTotalsExport 
 			totalsRow: totalsAoa.length,
 			aoa: totalsAoa,
 		},
-		duties: {
-			name: "Every duty",
-			widths: [24, 12, 28, 20, 20, 10, 16, 40],
-			headerRow: dutiesHeaderRow,
-			aoa: dutiesAoa,
-		},
+		duties,
 		fileName: `${fileStem(from, to, scope, who)}.xlsx`,
 	};
 }

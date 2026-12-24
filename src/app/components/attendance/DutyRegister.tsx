@@ -32,6 +32,7 @@ import { downloadSummaryJpeg } from "./paintSummary";
 import { requestNightRemoval } from "./removeNight";
 import { buildSummaryImage } from "@/lib/attendance/exportAttendance";
 import DutyTotalsPanel from "./DutyTotalsPanel";
+import WeeklySchedulePanel from "./WeeklySchedulePanel";
 import {
 	addDays,
 	addMonths,
@@ -406,6 +407,7 @@ export default function DutyRegister({
 						<TabsTrigger value="calendar">Calendar</TabsTrigger>
 						<TabsTrigger value="summary">{scope === "all" ? "Per analyst" : "Your month"}</TabsTrigger>
 						<TabsTrigger value="log">Every {meta.noun}</TabsTrigger>
+						<TabsTrigger value="weekly">Weekly</TabsTrigger>
 						<TabsTrigger value="totals">Duty totals</TabsTrigger>
 					</TabsList>
 
@@ -440,6 +442,11 @@ export default function DutyRegister({
 							removingId={removingId}
 							resetKey={viewKey}
 						/>
+					</TabsContent>
+
+					<TabsContent value="weekly" className="px-5 py-5">
+						{/* Keyed by month so moving the register's month re-opens on that month's first week. */}
+						<WeeklySchedulePanel key={month} month={month} scope={scope} refreshKey={refreshKey} />
 					</TabsContent>
 
 					<TabsContent value="totals" className="px-5 py-5">

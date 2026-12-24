@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { buildAttendanceExport, type Cell, type ExportInput, type SheetModel } from "./exportAttendance.ts";
 import { buildDutyTotalsExport, type DutyTotalsInput } from "./dutyTotals.ts";
+import { buildWeeklyExport, type WeeklyInput } from "./weeklySchedule.ts";
 
 /**
  * Server-side styled workbook for the night-duty register.
@@ -87,5 +88,13 @@ export async function buildDutyTotalsXlsxBuffer(
 ): Promise<{ buffer: ArrayBuffer; fileName: string }> {
 	const model = buildDutyTotalsExport(input);
 	const buffer = await buildWorkbookBuffer([model.totals, model.duties], input.generatedAt);
+	return { buffer, fileName: model.fileName };
+}
+
+export async function buildWeeklyXlsxBuffer(
+	input: WeeklyInput,
+): Promise<{ buffer: ArrayBuffer; fileName: string }> {
+	const model = buildWeeklyExport(input);
+	const buffer = await buildWorkbookBuffer([model.schedule, model.duties], input.generatedAt);
 	return { buffer, fileName: model.fileName };
 }

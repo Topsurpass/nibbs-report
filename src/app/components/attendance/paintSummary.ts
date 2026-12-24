@@ -13,7 +13,8 @@ import type { ImageModel } from "@/lib/attendance/exportAttendance";
  */
 
 const SCALE = 2; // Retina-sharp without being enormous.
-const WIDTH = 940;
+/** Canvas width in CSS px unless the model asks for more room (`ImageModel.width`). */
+const DEFAULT_WIDTH = 940;
 const PAD = 36;
 const TITLE_H = 92;
 const HEADER_H = 42;
@@ -48,6 +49,7 @@ interface Column {
 }
 
 function layout(model: ImageModel): Column[] {
+	const WIDTH = model.width ?? DEFAULT_WIDTH;
 	const usable = WIDTH - PAD * 2;
 	const totalWeight = model.columns.reduce((n, c) => n + c.weight, 0);
 	let x = PAD;
@@ -79,6 +81,7 @@ function drawCell(
 
 /** Draws the summary and returns the canvas. */
 export function paintSummary(model: ImageModel): HTMLCanvasElement {
+	const WIDTH = model.width ?? DEFAULT_WIDTH;
 	// An empty month still gets one body row, so the note has somewhere to sit
 	// and the totals band never collides with the header.
 	const bodyRows = model.rows.length || (model.emptyNote ? 1 : 0);

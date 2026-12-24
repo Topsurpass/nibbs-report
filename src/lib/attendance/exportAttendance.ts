@@ -220,6 +220,8 @@ export interface ImageModel {
 	rows: string[][];
 	totals: string[];
 	fileName: string;
+	/** Canvas width in CSS px; omitted = the painter's default (940). Wide tables ask for more. */
+	width?: number;
 }
 
 function imageColumns(shift: Shift): ImageColumn[] {

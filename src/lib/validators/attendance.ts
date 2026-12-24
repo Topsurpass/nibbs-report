@@ -70,3 +70,10 @@ export const dutyRangeSchema = z
 	);
 
 export type DutyRangeInput = z.infer<typeof dutyRangeSchema>;
+
+/** `?week=` for the weekly schedule: any date; the server snaps it to its Monday. */
+export const weekQuerySchema = z.object({
+	week: z.string().refine(isNightDate, "Pick a real date for the week."),
+});
+
+export type WeekQueryInput = z.infer<typeof weekQuerySchema>;

@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test": "node --experimental-strip-types --test 'src/**/*.test.ts' 'scripts/**/*.test.mjs'",
     "eval:escalation": "node --experimental-strip-types scripts/eval-escalation.mjs",
+    "eval:weekly-schedule": "node --experimental-strip-types scripts/eval-weekly-schedule.mjs",
     "eval:attendance": "node scripts/eval-attendance.mjs",
     "eval:nibbs-settings": "node scripts/eval-nibbs-settings.mjs",
     "gen:nip-codes": "node scripts/gen-nip-codes.mjs",

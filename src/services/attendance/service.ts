@@ -1,7 +1,8 @@
-import { isMonthKey, type MonthKey, type NightDate } from "@/lib/attendance/nightWindow";
+import { addDays, isMonthKey, type MonthKey, type NightDate } from "@/lib/attendance/nightWindow";
+import { weekStart } from "@/lib/attendance/weeklySchedule";
 import type { AttendanceEntry, AttendancePerson } from "@/lib/attendance/types";
 import { listUsers, type PublicUser } from "@/services/auth/users-repository";
-import { dutyRangeSchema } from "@/lib/validators/attendance";
+import { dutyRangeSchema, weekQuerySchema } from "@/lib/validators/attendance";
 import { listAttendance, listAttendanceBetween } from "./repository";
 
 /**
@@ -81,4 +82,17 @@ export function parseRange(
 	const parsed = dutyRangeSchema.safeParse({ from: params.get("from") ?? "", to: params.get("to") ?? "" });
 	if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Pick a valid date range." };
 	return { ok: true, from: parsed.data.from, to: parsed.data.to };
+}
+
+/**
+ * Read `?week=` (any date) and snap it to that week's Monday and Sunday, so both
+ * weekly routes load the same seven days and refuse with the same words.
+ */
+export function parseWeek(
+	params: URLSearchParams,
+): { ok: true; monday: NightDate; sunday: NightDate } | { ok: false; error: string } {
+	const parsed = weekQuerySchema.safeParse({ week: params.get("week") ?? "" });
+	if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Pick a real date for the week." };
+	const monday = weekStart(parsed.data.week);
+	return { ok: true, monday, sunday: addDays(monday, 6) };
 }

@@ -102,6 +102,7 @@ change if that ever stops being true.
 | `reminders.ts` | When to show the sign-in / sign-out reminder pop-up. Pure. |
 | `summary.ts` | Per-analyst roll-ups over a month. Pure. |
 | `dutyTotals.ts` | Duty totals: every shift counted per analyst over a date range, plus its workbook model. Pure. |
+| `weeklySchedule.ts` | Weekly schedule: one Monday-to-Sunday week as a day grid plus shift counts, with its workbook and image models. Pure. |
 | `exportAttendance.ts` | Content model for the workbook and the JPEG. Pure. |
 | `excel.ts` | exceljs painter. Server only — decides looks, never content. |
 | `types.ts` | Wire shapes. |
@@ -152,6 +153,31 @@ quick picks for this month, last month, this year).
   answer.
 - Columns come from `SHIFTS`, so a new shift becomes a column without touching
   this code.
+
+## Weekly schedule
+
+The **Weekly** tab answers "who covered this week, and how". A week always runs
+**Monday to Sunday** (`weekStart` snaps any date to its Monday using date-string
+math, so no timezone can move it).
+
+- **Rows:** only analysts with at least one duty that week, busiest first. Everyone
+  else is named under the table ("No duty this week: …").
+- **Day cells:** one chip per shift that day: **M** weekend morning, **A**
+  afternoon, **N** night, in that order. Saturday and Sunday are shaded and today
+  is highlighted.
+- **Counts:** Weekend mornings, Afternoons, Nights and Total per analyst, plus a
+  totals row that also shows duties per day.
+- **Navigation:** Prev / This week / Next, or "Go to the week of" any date. The
+  tab opens on this week, or on the first week of the month on screen.
+- **Downloads:** `GET /api/attendance/week/export?week=` gives
+  `weekly-schedule-<monday>-all-analysts.xlsx` with "Weekly schedule" (the grid,
+  totals and the no-duty line) and "Every duty" (that week only). **Image** paints
+  the same grid as a JPEG, 1200px wide so all 12 columns print in full.
+
+`GET /api/attendance/week?week=<any date>&scope=` returns `summarizeWeek`. A
+`WeekRow` is a `DutyRow` plus `byDay`, and the totals come from `dutyTotalsOf`, so
+a week can never count differently from **Duty totals** over the same seven days.
+`npm run eval:weekly-schedule` proves that over 26 random weeks.
 
 ## Gotchas worth knowing before you change anything
 
