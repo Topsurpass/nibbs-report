@@ -71,6 +71,32 @@ export const dutyRangeSchema = z
 
 export type DutyRangeInput = z.infer<typeof dutyRangeSchema>;
 
+export interface DutyRangeCheck {
+	/** The valid range, or null while the inputs are invalid. */
+	range: DutyRangeInput | null;
+	/** First message to show, or null. */
+	error: string | null;
+	/** Which inputs to mark aria-invalid. */
+	invalid: { from: boolean; to: boolean };
+}
+
+/**
+ * Check both dates of a range picker together. Pickers call this on every render
+ * instead of reading React Hook Form's per-field errors: RHF only re-validates
+ * the field being edited, so a cross-field error ("end before start", stored on
+ * `to`) would stay on screen after the user fixes `from`.
+ */
+export function checkDutyRange(value: { from: string; to: string }): DutyRangeCheck {
+	const parsed = dutyRangeSchema.safeParse(value);
+	if (parsed.success) return { range: parsed.data, error: null, invalid: { from: false, to: false } };
+	const issues = parsed.error.issues;
+	return {
+		range: null,
+		error: issues[0]?.message ?? "Pick a valid range.",
+		invalid: { from: issues.some((i) => i.path[0] === "from"), to: issues.some((i) => i.path[0] === "to") },
+	};
+}
+
 /** `?week=` for the weekly schedule: any date; the server snaps it to its Monday. */
 export const weekQuerySchema = z.object({
 	week: z.string().refine(isNightDate, "Pick a real date for the week."),

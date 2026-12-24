@@ -8,6 +8,7 @@ import {
 	Archive,
 	Settings,
 	Users,
+	BarChart3,
 	type LucideIcon,
 } from "lucide-react";
 import type { AuthUser } from "@/types/user";
@@ -57,7 +58,12 @@ export const REPORT_NAV: NavItem[] = NAV_SECTIONS.flatMap((s) => s.items);
 export function configNav(user: AuthUser): NavItem[] {
 	return [
 		{ href: "/settings", label: "NIBBS Settings", icon: Settings },
-		...(user.role === "admin" ? [{ href: "/users", label: "User Management", icon: Users }] : []),
+		...(user.role === "admin"
+			? [
+					{ href: "/users", label: "User Management", icon: Users },
+					{ href: "/analytics", label: "Analytics", icon: BarChart3 },
+				]
+			: []),
 	];
 }
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { adminEntrySchema, deleteEntrySchema, dutyRangeSchema, rangeDays } from "./attendance.ts";
+import { adminEntrySchema, checkDutyRange, deleteEntrySchema, dutyRangeSchema, rangeDays } from "./attendance.ts";
 
 const base = {
 	userId: "7b8e2f4a-1c2d-4e5f-8a9b-0c1d2e3f4a5b",
@@ -67,4 +67,20 @@ test("duty range: missing or impossible dates are refused with one message each"
 	const r = dutyRangeSchema.safeParse({ from: "2026-02-30", to: "" });
 	assert.equal(r.success, false);
 	assert.deepEqual(r.error?.issues.map((i) => i.message), ["Pick a real start date.", "Pick a real end date."]);
+});
+
+test("checkDutyRange: fixing the start date clears the 'end before start' error (stale RHF error regression)", () => {
+	// The user sets To before From: the error sits on `to`.
+	const bad = checkDutyRange({ from: "2026-09-26", to: "2025-01-31" });
+	assert.equal(bad.range, null);
+	assert.equal(bad.error, "The end date must be on or after the start date.");
+	assert.deepEqual(bad.invalid, { from: false, to: true });
+	// Then fixes From only. The check is stateless, so nothing lingers.
+	const fixed = checkDutyRange({ from: "2025-01-01", to: "2025-01-31" });
+	assert.deepEqual(fixed, { range: { from: "2025-01-01", to: "2025-01-31" }, error: null, invalid: { from: false, to: false } });
+});
+
+test("checkDutyRange: marks the right field", () => {
+	assert.deepEqual(checkDutyRange({ from: "", to: "2026-12-01" }).invalid, { from: true, to: false });
+	assert.match(checkDutyRange({ from: "2025-01-01", to: "2026-12-24" }).error ?? "", /at most 366 days/);
 });

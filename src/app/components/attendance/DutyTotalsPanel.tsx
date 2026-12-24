@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Download, Image as ImageIcon } from "lucide-react";
 import { addMonths, currentMonth, monthBounds, toLagos, type MonthKey } from "@/lib/attendance/nightWindow";
 import { buildDutyTotalsImage, formatRange } from "@/lib/attendance/dutyTotals";
-import { dutyRangeSchema, type DutyRangeInput } from "@/lib/validators/attendance";
+import { checkDutyRange, dutyRangeSchema, type DutyRangeInput } from "@/lib/validators/attendance";
 import { useDutyTotals } from "@/hooks/useDutyTotals";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -47,12 +47,7 @@ function presets(): { label: string; from: string; to: string }[] {
 
 export default function DutyTotalsPanel({ month, scope, refreshKey }: Props) {
 	const bounds = monthBounds(month);
-	const {
-		register,
-		control,
-		setValue,
-		formState: { errors },
-	} = useForm<DutyRangeInput>({
+	const { register, control, setValue } = useForm<DutyRangeInput>({
 		resolver: zodResolver(dutyRangeSchema),
 		mode: "onChange",
 		defaultValues: { from: bounds.first, to: bounds.last },
@@ -60,14 +55,13 @@ export default function DutyTotalsPanel({ month, scope, refreshKey }: Props) {
 
 	const from = useWatch({ control, name: "from" });
 	const to = useWatch({ control, name: "to" });
-	const parsed = dutyRangeSchema.safeParse({ from, to });
-	const range = parsed.success ? parsed.data : null;
+	// Both dates checked together each render (see checkDutyRange).
+	const { range, error: rangeError, invalid } = checkDutyRange({ from, to });
 	const { data, loading, error } = useDutyTotals(range, scope, refreshKey);
 
 	const exportHref = range
 		? `/api/attendance/totals/export?${new URLSearchParams({ from: range.from, to: range.to, scope })}`
 		: null;
-	const rangeError = errors.from?.message ?? errors.to?.message ?? (parsed.success ? null : parsed.error.issues[0]?.message);
 
 	const [imageError, setImageError] = useState<string | null>(null);
 	// Painted from the rows on screen, so the picture always matches the table.
@@ -84,8 +78,8 @@ export default function DutyTotalsPanel({ month, scope, refreshKey }: Props) {
 	};
 
 	const pick = (p: { from: string; to: string }) => {
-		setValue("from", p.from, { shouldValidate: true });
-		setValue("to", p.to, { shouldValidate: true });
+		setValue("from", p.from);
+		setValue("to", p.to);
 	};
 
 	return (
@@ -97,11 +91,11 @@ export default function DutyTotalsPanel({ month, scope, refreshKey }: Props) {
 			>
 				<div className="space-y-1.5">
 					<Label htmlFor="duty-from">From</Label>
-					<Input id="duty-from" type="date" className="w-40" aria-invalid={Boolean(errors.from)} {...register("from")} />
+					<Input id="duty-from" type="date" className="w-40" aria-invalid={invalid.from} {...register("from")} />
 				</div>
 				<div className="space-y-1.5">
 					<Label htmlFor="duty-to">To</Label>
-					<Input id="duty-to" type="date" className="w-40" aria-invalid={Boolean(errors.to)} {...register("to")} />
+					<Input id="duty-to" type="date" className="w-40" aria-invalid={invalid.to} {...register("to")} />
 				</div>
 				<div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick ranges">
 					{presets().map((p) => (
